@@ -1,0 +1,267 @@
+/*
+ * timerEngine.js
+ * Runs a workout session phase by phase using deadlines (absolute end times),
+ * not by counting setInterval calls, so there is no accumulated drift.
+ *
+ *  - Each phase has a deadline. A phase that ends hands its deadline to the next
+ *    phase as the start time, so late ticks never stretch the session.
+ *  - Pause stores the exact remaining milliseconds; resume sets a new deadline.
+ *  - Only one tick loop can exist (the old handle is always cleared first).
+ *  - A PREPARE phase with waitForVoice may "hold" past its deadline until the
+ *    hooks.holdPhase(phase) callback says the voice has finished.
+ *  - The engine knows nothing about the DOM; the UI listens through hooks.
+ */
+(function (RWT) {
+  'use strict';
+
+  const WAITING = { before: true, after: true, between: true, setRest: true, next: true, prepare: true };
+  const TICK_MS = 100;
+  const MAX_HOLD_MS = 10 * 60 * 1000; // a PREPARE phase waits for the voice at most this long
+
+  function TimerEngine(hooks, opts) {
+    this.hooks = hooks || {};
+    opts = opts || {};
+    this.now = opts.now || function () { return performance.now(); };
+    this._setInterval = opts.setInterval || window.setInterval.bind(window);
+    this._clearInterval = opts.clearInterval || window.clearInterval.bind(window);
+    this.rng = opts.rng;
+    this.status = 'idle'; // idle | ready | running | paused | completed | stopped
+    this._loop = null;
+  }
+
+  TimerEngine.isWaiting = function (phase) {
+    return !!(phase && WAITING[phase.type]);
+  };
+
+  TimerEngine.prototype._emit = function (name, payload) {
+    if (typeof this.hooks[name] === 'function') {
+      try {
+        this.hooks[name](payload, this);
+      } catch (e) {
+        if (window.console) console.error('Hook ' + name + ' failed:', e);
+      }
+    }
+  };
+
+  /** Prepare a session (does not start it). entries = array of workout objects. */
+  TimerEngine.prototype.load = function (entries, opts) {
+    this._stopLoop();
+    opts = opts || {};
+    this.entries = entries.map(function (w) { return JSON.parse(JSON.stringify(w)); }); // snapshot
+    this.title = opts.title || '';
+    this.transitionSec = opts.transitionSec || 0;
+    this.rate = opts.rate || 1;
+    this.holding = false;
+    this.sequence = RWT.intervalManager.createSequence(this.entries, { transitionSec: this.transitionSec, rng: this.rng });
+    this.phase = null;
+    this.deadline = 0;
+    this.remainingMs = 0;
+    this.activeMs = 0;
+    this.activeSince = 0;
+    this.completedReps = this.entries.map(function () { return 0; });
+    this.status = 'ready';
+    this._emit('onState', this.status);
+  };
+
+  TimerEngine.prototype.isActive = function () {
+    return this.status === 'running' || this.status === 'paused';
+  };
+
+  TimerEngine.prototype.start = function () {
+    if (this.status !== 'ready') return false;
+    const t = this.now();
+    this.status = 'running';
+    this.activeSince = t;
+    this._emit('onState', this.status);
+    this._advance(t, t);
+    if (this.status === 'running') this._startLoop();
+    return true;
+  };
+
+  /** Move to the next non-empty phase. startAt = when the new phase begins. */
+  TimerEngine.prototype._advance = function (startAt, nowT) {
+    for (;;) {
+      const p = this.sequence.next();
+      if (!p) {
+        this.phase = null;
+        this._complete();
+        return;
+      }
+      if (p.type === 'next') this._emit('onEntryChange', p);
+      if (p.duration <= 0 && !p.waitForVoice) {
+        if (p.type === 'work') this.completedReps[p.entryIndex]++;
+        continue; // zero-length waits are skipped instantly
+      }
+      this.phase = p;
+      this.holding = false;
+      this.phaseStart = startAt;
+      this.deadline = startAt + p.duration * 1000;
+      // "stale" = this phase is already over (tab was in the background) → UI should stay quiet
+      this._emit('onPhase', { phase: p, stale: nowT >= this.deadline });
+      return;
+    }
+  };
+
+  TimerEngine.prototype._finishPhase = function () {
+    if (this.phase && this.phase.type === 'work') this.completedReps[this.phase.entryIndex]++;
+  };
+
+  TimerEngine.prototype.tick = function () {
+    if (this.status !== 'running') return;
+    const t = this.now();
+    let guard = 0;
+    while (this.status === 'running' && this.phase && t >= this.deadline && guard++ < 100000) {
+      const p = this.phase;
+      if (p.waitForVoice && t - this.deadline < MAX_HOLD_MS && typeof this.hooks.holdPhase === 'function' && this.hooks.holdPhase(p)) {
+        this.holding = true; // keep waiting for the voice
+        break;
+      }
+      const startAt = this.holding ? t : this.deadline; // after a hold the next phase starts now
+      this._finishPhase();
+      this._advance(startAt, t);
+    }
+    if (this.status === 'running') this._emit('onTick', this.snapshot());
+  };
+
+  TimerEngine.prototype._startLoop = function () {
+    this._stopLoop();
+    const self = this;
+    this._loop = this._setInterval(function () { self.tick(); }, TICK_MS);
+  };
+
+  TimerEngine.prototype._stopLoop = function () {
+    if (this._loop !== null) {
+      this._clearInterval(this._loop);
+      this._loop = null;
+    }
+  };
+
+  TimerEngine.prototype.pause = function () {
+    if (this.status !== 'running') return false;
+    this.tick(); // settle any phase that just ended
+    if (this.status !== 'running') return false;
+    const t = this.now();
+    this.remainingMs = Math.max(0, this.deadline - t);
+    this.activeMs += t - this.activeSince;
+    this.status = 'paused';
+    this._stopLoop();
+    this._emit('onState', this.status);
+    this._emit('onTick', this.snapshot());
+    return true;
+  };
+
+  TimerEngine.prototype.resume = function () {
+    if (this.status !== 'paused') return false;
+    const t = this.now();
+    this.deadline = t + this.remainingMs; // same phase, same remaining time, no new random value
+    this.phaseStart = this.deadline - this.phase.duration * 1000;
+    this.activeSince = t;
+    this.status = 'running';
+    this._emit('onState', this.status);
+    this._startLoop();
+    this.tick();
+    return true;
+  };
+
+  /** Skip the current waiting interval (not allowed during WORK). */
+  TimerEngine.prototype.skip = function () {
+    if (!this.isActive() || !TimerEngine.isWaiting(this.phase)) return false;
+    const t = this.now();
+    const wasPaused = this.status === 'paused';
+    this._advance(t, t);
+    if (wasPaused && this.phase && this.status === 'paused') {
+      this.remainingMs = this.phase.duration * 1000;
+    }
+    if (this.status === 'running' || this.status === 'paused') this._emit('onTick', this.snapshot());
+    return true;
+  };
+
+  TimerEngine.prototype.stop = function () {
+    if (!this.isActive()) return false;
+    if (this.status === 'running') this.activeMs += this.now() - this.activeSince;
+    this.status = 'stopped';
+    this._stopLoop();
+    this._emit('onState', this.status);
+    this._emit('onFinish', this.summary());
+    return true;
+  };
+
+  TimerEngine.prototype._complete = function () {
+    if (this.status === 'running') this.activeMs += this.now() - this.activeSince;
+    this.status = 'completed';
+    this._stopLoop();
+    this._emit('onState', this.status);
+    this._emit('onFinish', this.summary());
+  };
+
+  /** Full reset: drop the current session. */
+  TimerEngine.prototype.dispose = function () {
+    this._stopLoop();
+    this.status = 'idle';
+    this.phase = null;
+  };
+
+  TimerEngine.prototype.elapsedMs = function () {
+    return this.activeMs + (this.status === 'running' ? this.now() - this.activeSince : 0);
+  };
+
+  TimerEngine.prototype.phaseRemainingMs = function () {
+    if (!this.phase) return 0;
+    if (this.status === 'paused') return this.remainingMs;
+    if (this.status === 'running') return Math.max(0, this.deadline - this.now());
+    return 0;
+  };
+
+  TimerEngine.prototype.snapshot = function () {
+    const p = this.phase;
+    const remMs = this.phaseRemainingMs();
+    let rest = { min: 0, max: 0 };
+    if (p) rest = RWT.intervalManager.remainingAfter(this.entries, p, this.transitionSec, this.rate);
+    const done = this.completedReps.reduce(function (a, b) { return a + b; }, 0);
+    const total = this.entries.reduce(function (a, w) { return a + RWT.statistics.totalReps(w); }, 0);
+    return {
+      status: this.status,
+      phase: p,
+      entry: p ? this.entries[p.entryIndex] : null,
+      phaseRemainingMs: remMs,
+      phaseDurationMs: p ? p.duration * 1000 : 0,
+      elapsedMs: this.elapsedMs(),
+      remainingMin: remMs / 1000 + rest.min,
+      remainingMax: remMs / 1000 + rest.max,
+      holding: this.holding,
+      completedReps: done,
+      totalReps: total,
+    };
+  };
+
+  TimerEngine.prototype.summary = function () {
+    const self = this;
+    const entries = this.entries.map(function (w, i) {
+      const reps = Math.max(w.reps | 0, 1);
+      const done = self.completedReps[i];
+      return {
+        name: w.name,
+        color: w.color,
+        completedReps: done,
+        totalReps: RWT.statistics.totalReps(w),
+        completedSets: Math.floor(done / reps),
+        totalSets: w.sets,
+        estimate: RWT.statistics.estimate(w, self.rate),
+      };
+    });
+    const totalDone = entries.reduce(function (a, e) { return a + e.completedReps; }, 0);
+    const totalReps = entries.reduce(function (a, e) { return a + e.totalReps; }, 0);
+    return {
+      title: this.title,
+      status: this.status,
+      elapsedSec: this.activeMs / 1000,
+      entries: entries,
+      completedReps: totalDone,
+      totalReps: totalReps,
+      completedExercises: entries.filter(function (e) { return e.totalReps > 0 && e.completedReps === e.totalReps; }).length,
+      estimate: RWT.statistics.estimatePlan(this.entries, this.transitionSec, this.rate),
+    };
+  };
+
+  RWT.TimerEngine = TimerEngine;
+})((window.RWT = window.RWT || {}));

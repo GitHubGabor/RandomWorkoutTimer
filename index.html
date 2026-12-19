@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Random Workout Timer</title>
+  <meta name="claude:search" content="A workout interval timer with random rest periods. Plan trainings made of exercises with sets, repetitions, work time and random rests, then run them in a large timer with voice announcements, sounds and a metronome. Works in English, Hungarian and German, in light or dark mode. Similar to a HIIT or Tabata timer.">
+  <meta name="description" content="Workout timer with random rest intervals, voice announcements and offline support.">
+  <meta name="theme-color" content="#111827">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Workout Timer">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script>
+    // Apply the saved theme before the page paints (no white flash in dark mode).
+    try {
+      var d = JSON.parse(localStorage.getItem('randomWorkoutTimer.data') || '{}');
+      var th = d.settings && d.settings.theme;
+      if (th === 'light' || th === 'dark') document.documentElement.setAttribute('data-theme', th);
+    } catch (e) {}
+  </script>
+</head>
+<body data-view="plan">
+  <header class="topbar">
+    <div class="brand">
+      <img src="assets/icons/icon.svg" alt="" class="brand-icon" width="28" height="28">
+      <span>Random Workout Timer</span>
+    </div>
+    <nav class="main-nav" aria-label="Main">
+      <a href="#plan" data-nav="plan" data-i18n="nav.plan">Planning</a>
+      <a href="#workout" data-nav="workout"><span data-i18n="nav.workout">Workout</span> <span id="nav-live" class="live-dot" hidden></span></a>
+    </nav>
+    <div class="top-actions">
+      <button type="button" class="top-btn" id="btn-theme" data-i18n-title="theme.toggle">
+        <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="currentColor"/></svg>
+        <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <div class="lang-picker">
+        <button type="button" class="top-btn lang-btn" id="lang-btn" aria-haspopup="listbox" aria-expanded="false" data-i18n-title="lang.label">
+          <span id="lang-flag" class="flag"></span><span id="lang-code">EN</span>
+          <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        </button>
+        <ul id="lang-menu" class="lang-menu" role="listbox" hidden></ul>
+      </div>
+      <button type="button" class="top-btn" id="btn-settings" data-i18n-title="nav.settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.5 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.5 7.5 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.5 7.5 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" fill="currentColor" transform="translate(-1 0)"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ===================== LAYOUT A – PLANNING ===================== -->
+    <section id="view-plan" class="view view-plan">
+      <div class="trainings-bar">
+        <div class="bar-head">
+          <h1 data-i18n="plan.title">Trainings</h1>
+          <span id="save-status" class="save-status" role="status"></span>
+        </div>
+        <ul id="training-tiles" class="training-tiles"></ul>
+      </div>
+
+      <p id="no-trainings" class="empty" data-i18n="plan.noTrainings" hidden></p>
+
+      <div id="training-area">
+        <section class="panel training-head" aria-labelledby="tr-name-label">
+          <div class="tr-fields">
+            <div class="field">
+              <label for="tr-name" id="tr-name-label" data-i18n="tr.name">Training name</label>
+              <input id="tr-name" type="text" maxlength="60" data-i18n-ph="tr.namePh" autocomplete="off">
+            </div>
+            <div class="field">
+              <span class="label" data-i18n="tr.color">Tile colour</span>
+              <div id="tr-colors" class="swatches" role="radiogroup"></div>
+            </div>
+            <div class="field field-narrow">
+              <label for="tr-transition" data-i18n="tr.transition">Pause before the next exercise (s)</label>
+              <input id="tr-transition" type="number" inputmode="numeric" min="0" max="600" step="1">
+              <p class="field-error" id="tr-transition-error"></p>
+            </div>
+            <div class="field field-chain">
+              <label for="tr-next" data-i18n="tr.next">Then continue with</label>
+              <select id="tr-next"></select>
+              <p class="hint" id="tr-chain-info"></p>
+            </div>
+          </div>
+          <div class="tr-actions">
+            <div class="estimate-box"><span data-i18n="tr.estimate">Estimated duration</span> <strong id="tr-estimate">—</strong></div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary btn-big" id="tr-start" data-i18n="tr.start">▶ Start training</button>
+              <button type="button" class="icon-btn" id="tr-left" data-i18n-title="tr.moveLeft">◀</button>
+              <button type="button" class="icon-btn" id="tr-right" data-i18n-title="tr.moveRight">▶</button>
+              <button type="button" class="btn" id="tr-duplicate" data-i18n="tr.duplicate">Duplicate</button>
+              <button type="button" class="btn btn-danger" id="tr-delete" data-i18n="tr.delete">Delete training</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="plan-grid">
+          <aside class="panel list-panel" aria-labelledby="list-title">
+            <h2 id="list-title" class="panel-title"><span data-i18n="tr.exercises">Exercises</span> <span id="exercise-count" class="count"></span></h2>
+            <ol id="exercise-list" class="exercise-list"></ol>
+            <p id="list-empty" class="empty" data-i18n="tr.noExercises" hidden></p>
+            <button type="button" class="btn btn-block" id="btn-new-exercise" data-i18n="tr.newExercise">+ New exercise</button>
+            <button type="button" class="btn btn-primary btn-block" id="btn-save-plan" data-i18n="tr.save">💾 Save training plan</button>
+          </aside>
+
+          <section class="panel editor-panel" aria-labelledby="editor-title">
+            <p id="editor-empty" class="empty" data-i18n="ex.empty">Select an exercise, or create a new one.</p>
+            <form id="editor" class="editor" novalidate hidden>
+              <div class="editor-head">
+                <h2 id="editor-title" class="panel-title" data-i18n="ex.title">Edit exercise</h2>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-primary" id="ed-start" data-i18n="ex.start">▶ Start this exercise</button>
+                  <button type="button" class="btn" id="ed-duplicate" data-i18n="ex.duplicate">Duplicate</button>
+                  <button type="button" class="btn btn-danger" id="ed-delete" data-i18n="ex.delete">Delete</button>
+                </div>
+              </div>
+              <div class="estimate-box" aria-live="polite">
+                <span data-i18n="ex.estimate">Estimated duration:</span> <strong id="ed-estimate">—</strong>
+                <span id="ed-estimate-detail" class="muted"></span>
+              </div>
+              <ul id="ed-start-errors" class="start-errors" aria-live="polite"></ul>
+
+              <fieldset class="group">
+                <legend data-i18n="g.exercise">Exercise</legend>
+                <div class="field">
+                  <label for="f-name"><span data-i18n="f.name">Exercise name</span> <span class="req">*</span> <span class="hint-inline" data-i18n="f.nameHint"></span></label>
+                  <input id="f-name" type="text" data-field="name" data-type="text" data-i18n-ph="f.namePh" maxlength="120" autocomplete="off">
+                  <p class="field-error" data-error-for="name"></p>
+                </div>
+                <div class="field">
+                  <span class="label" data-i18n="f.color">Tile colour</span>
+                  <div id="ex-colors" class="swatches" role="radiogroup"></div>
+                </div>
+                <div class="field">
+                  <label for="f-description" data-i18n="f.desc">Description / instructions</label>
+                  <textarea id="f-description" rows="5" data-field="description" data-type="text" data-i18n-ph="f.descPh"></textarea>
+                </div>
+              </fieldset>
+
+              <fieldset class="group">
+                <legend data-i18n="g.prepare">Preparation</legend>
+                <div class="field field-narrow">
+                  <label for="f-prep" data-i18n="f.prepSec">Preparation time (s)</label>
+                  <input id="f-prep" type="number" inputmode="numeric" min="0" max="600" step="1" data-field="prepSec" data-type="int" data-min="0" data-max="600">
+                  <p class="field-error" data-error-for="prepSec"></p>
+                </div>
+                <p class="hint" data-i18n="f.prepHint"></p>
+                <label class="check"><input type="checkbox" id="f-read" data-field="voice.readDescription" data-type="bool"> <span data-i18n="f.readDesc"></span></label>
+              </fieldset>
+
+              <fieldset class="group">
+                <legend data-i18n="g.time">Work time, sets &amp; repetitions</legend>
+                <div class="row-3">
+                  <div class="field">
+                    <label for="f-workValue" data-i18n="f.work">Work time</label>
+                    <div class="input-unit">
+                      <input id="f-workValue" type="number" inputmode="decimal" min="0" max="600" step="any" data-field="workValue" data-type="num" data-min="0" data-max="600">
+                      <select id="f-workUnit" data-field="workUnit" data-type="text" data-i18n-title="f.unit">
+                        <option value="seconds" data-i18n="unit.seconds">Seconds</option>
+                        <option value="minutes" data-i18n="unit.minutes">Minutes</option>
+                        <option value="hours" data-i18n="unit.hours">Hours</option>
+                      </select>
+                    </div>
+                    <p class="field-error" data-error-for="workValue"></p>
+                  </div>
+                  <div class="field">
+                    <label for="f-sets" data-i18n="f.sets">Sets</label>
+                    <input id="f-sets" type="number" inputmode="numeric" min="0" max="600" step="1" data-field="sets" data-type="int" data-min="0" data-max="600">
+                    <p class="field-error" data-error-for="sets"></p>
+                  </div>
+                  <div class="field">
+                    <label for="f-reps" data-i18n="f.reps">Repetitions per set</label>
+                    <input id="f-reps" type="number" inputmode="numeric" min="0" max="600" step="1" data-field="reps" data-type="int" data-min="0" data-max="600">
+                    <p class="field-error" data-error-for="reps"></p>
+                  </div>
+                </div>
+                <div id="work-extra-rows" class="interval-rows gap-top"></div>
+              </fieldset>
+
+              <fieldset class="group">
+                <legend><span data-i18n="g.intervals">Random rest intervals</span> <span class="hint-inline" data-i18n="g.intervalsHint"></span></legend>
+                <div id="interval-rows" class="interval-rows"></div>
+              </fieldset>
+
+              <fieldset class="group">
+                <legend data-i18n="g.voice">Voice</legend>
+                <p id="voice-unsupported" class="hint" data-i18n="voice.unsupported" hidden></p>
+                <label class="check"><input type="checkbox" id="f-announce" data-field="voice.announce" data-type="bool"> <span data-i18n="f.announce"></span></label>
+                <div class="btn-row gap-top">
+                  <button type="button" class="btn btn-small" id="btn-voice-test" data-i18n="btn.testVoice">Test voice</button>
+                  <span class="hint" data-i18n="voice.settingsHint"></span>
+                </div>
+              </fieldset>
+
+              <fieldset class="group">
+                <legend data-i18n="g.metronome">Metronome</legend>
+                <div class="row-2">
+                  <label class="check"><input type="checkbox" id="f-metro" data-field="metronome.enabled" data-type="bool"> <span data-i18n="f.metro"></span></label>
+                  <div class="field">
+                    <label for="f-bpm" data-i18n="f.bpm">BPM</label>
+                    <input id="f-bpm" type="number" inputmode="numeric" min="20" max="300" step="1" data-field="metronome.bpm" data-type="int" data-min="20" data-max="300">
+                    <p class="field-error" data-error-for="metronome.bpm"></p>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-small gap-top" id="btn-metro-test" aria-pressed="false" data-i18n="btn.metroPreview">Preview metronome</button>
+              </fieldset>
+
+              <fieldset class="group">
+                <legend data-i18n="g.media">Music &amp; video</legend>
+                <span class="label" data-i18n="f.audioSource">Music / audio</span>
+                <div class="seg" role="radiogroup">
+                  <label><input type="radio" name="audioSource" value="none" data-field="media.audioSource" data-type="text"><span data-i18n="src.none">None</span></label>
+                  <label><input type="radio" name="audioSource" value="file" data-field="media.audioSource" data-type="text"><span data-i18n="src.file">From my device</span></label>
+                  <label><input type="radio" name="audioSource" value="url" data-field="media.audioSource" data-type="text"><span data-i18n="src.url">Link</span></label>
+                </div>
+
+                <div id="src-file" class="src-box">
+                  <p class="hint" data-i18n="f.fileHint"></p>
+                  <div class="btn-row">
+                    <label class="btn btn-small file-btn"><span data-i18n="btn.chooseFile">Choose audio file</span><input type="file" id="f-audio-file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.webm,.caf,.amr,.3gp"></label>
+                    <button type="button" class="btn btn-small" id="btn-record" data-i18n="btn.record">● Record voice</button>
+                    <span id="rec-status" class="rec-status" role="status"></span>
+                  </div>
+                  <div id="file-current" class="file-current"></div>
+                </div>
+
+                <div id="src-url" class="src-box">
+                  <div class="field">
+                    <label for="f-audio"><span data-i18n="f.audioUrl">Audio link</span> <span class="hint-inline" data-i18n="f.audioUrlHint"></span></label>
+                    <input id="f-audio" type="url" inputmode="url" data-field="media.audioUrl" data-type="text" placeholder="https://open.spotify.com/…" autocomplete="off">
+                    <div id="audio-preview" class="media-preview"></div>
+                  </div>
+                </div>
+                <label class="check" id="audio-during-row"><input type="checkbox" id="f-audio-during" data-field="media.audioDuringWorkout" data-type="bool"> <span data-i18n="f.audioDuring"></span></label>
+
+                <div class="field gap-top">
+                  <label for="f-video"><span data-i18n="f.video">Video link</span> <span class="hint-inline" data-i18n="f.videoHint"></span></label>
+                  <input id="f-video" type="url" inputmode="url" data-field="media.videoUrl" data-type="text" data-i18n-ph="f.videoPh" autocomplete="off">
+                  <div id="video-preview" class="media-preview"></div>
+                </div>
+              </fieldset>
+
+              <p class="hint" data-i18n="ex.saved">Changes are saved automatically.</p>
+            </form>
+          </section>
+        </div>
+      </div>
+
+      <section class="panel history-panel" aria-labelledby="history-title">
+        <h2 id="history-title" class="panel-title" data-i18n="history.title">History</h2>
+        <p id="history-empty" class="empty" data-i18n="history.empty"></p>
+        <div class="table-wrap">
+          <table id="history-table" hidden>
+            <thead><tr><th scope="col" data-i18n="history.date"></th><th scope="col" data-i18n="history.training"></th><th scope="col" data-i18n="history.duration"></th><th scope="col" data-i18n="history.reps"></th><th scope="col" data-i18n="history.status"></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- ===================== LAYOUT B – WORKOUT MODE ===================== -->
+    <section id="view-workout" class="view view-workout" hidden>
+      <div id="wo-none" class="wo-none">
+        <h1 data-i18n="wo.noneTitle">No training loaded</h1>
+        <p data-i18n="wo.noneText"></p>
+        <a class="btn btn-primary" href="#plan" data-i18n="wo.goPlan">Go to Planning</a>
+      </div>
+
+      <div id="wo-session" class="wo-session" hidden>
+        <div class="wo-top">
+          <p class="wo-entry"><span id="wo-training-dot" class="dot"></span><span id="wo-training"></span><span id="wo-entry"></span></p>
+          <h1 id="wo-title" class="wo-title"><span id="wo-ex-dot" class="dot dot-big"></span><span id="wo-exercise"></span></h1>
+          <details id="wo-desc-wrap" class="wo-desc">
+            <summary data-i18n="wo.desc">Description &amp; video</summary>
+            <div id="wo-desc"></div>
+          </details>
+        </div>
+
+        <div id="phase-card" class="phase-card" data-phase="ready" aria-live="polite">
+          <p id="phase-label" class="phase-label">READY</p>
+          <p id="phase-sub" class="phase-sub"></p>
+          <p id="countdown" class="countdown" role="timer" aria-live="off">00:00</p>
+          <div class="phase-bar" aria-hidden="true"><div id="phase-bar-fill"></div></div>
+        </div>
+
+        <dl class="stats">
+          <div><dt data-i18n="st.set">Set</dt><dd id="st-set">–</dd></div>
+          <div><dt data-i18n="st.rep">Repetition</dt><dd id="st-rep">–</dd></div>
+          <div><dt data-i18n="st.elapsed">Elapsed</dt><dd id="st-elapsed">00:00</dd></div>
+          <div><dt data-i18n="st.remaining">Remaining</dt><dd id="st-remaining">–</dd></div>
+        </dl>
+
+        <div class="overall">
+          <div class="overall-label"><span data-i18n="st.progress">Progress</span><span id="progress-text"></span></div>
+          <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress" data-i18n-title="st.progress"><div id="progress-fill"></div></div>
+        </div>
+
+        <div class="controls" role="group">
+          <button type="button" class="ctl ctl-start" id="c-start" data-i18n="c.start">START</button>
+          <button type="button" class="ctl ctl-pause" id="c-pause" data-i18n="c.pause">PAUSE</button>
+          <button type="button" class="ctl ctl-start" id="c-resume" data-i18n="c.resume">RESUME</button>
+          <button type="button" class="ctl" id="c-skip" data-i18n="c.skip">SKIP WAIT</button>
+          <button type="button" class="ctl" id="c-restart" data-i18n="c.restart">RESTART</button>
+          <button type="button" class="ctl ctl-stop" id="c-stop" data-i18n="c.stop">STOP</button>
+        </div>
+        <div class="wo-foot">
+          <p class="hint keys-hint" data-i18n="wo.keys"></p>
+          <button type="button" class="btn btn-small" id="c-fullscreen" data-i18n="c.fullscreen" hidden>Fullscreen</button>
+        </div>
+
+        <div id="wo-audio" class="wo-media" hidden></div>
+      </div>
+
+      <div id="wo-summary" class="wo-summary" hidden>
+        <p id="sum-status" class="sum-status"></p>
+        <h1 id="sum-title"></h1>
+        <dl class="stats stats-summary">
+          <div><dt data-i18n="sum.actual"></dt><dd id="sum-elapsed"></dd></div>
+          <div><dt data-i18n="sum.min"></dt><dd id="sum-min"></dd></div>
+          <div><dt data-i18n="sum.max"></dt><dd id="sum-max"></dd></div>
+          <div><dt data-i18n="sum.exercises"></dt><dd id="sum-exercises"></dd></div>
+        </dl>
+        <div class="table-wrap">
+          <table class="sum-table">
+            <thead><tr><th scope="col" data-i18n="sum.exercise"></th><th scope="col" data-i18n="sum.sets"></th><th scope="col" data-i18n="sum.reps"></th></tr></thead>
+            <tbody id="sum-rows"></tbody>
+          </table>
+        </div>
+        <div class="btn-row center">
+          <button type="button" class="btn" id="sum-again" data-i18n="sum.again">Do it again</button>
+          <a class="btn btn-primary" href="#plan" id="sum-back" data-i18n="sum.back">Back to Planning</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== SETTINGS ===================== -->
+  <dialog id="settings-dialog" class="dialog dialog-wide" aria-labelledby="settings-title">
+    <form method="dialog" class="settings-form">
+      <div class="dialog-head">
+        <h2 id="settings-title" data-i18n="s.title">Settings</h2>
+        <button value="close" class="icon-btn" data-i18n-title="btn.close">✕</button>
+      </div>
+
+      <fieldset class="group">
+        <legend data-i18n="s.appearance">Appearance</legend>
+        <span class="label" data-i18n="s.theme">Theme</span>
+        <div class="seg" role="radiogroup">
+          <label><input type="radio" name="s-theme" value="system"><span data-i18n="theme.system"></span></label>
+          <label><input type="radio" name="s-theme" value="light"><span data-i18n="theme.light"></span></label>
+          <label><input type="radio" name="s-theme" value="dark"><span data-i18n="theme.dark"></span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="group">
+        <legend data-i18n="s.voice">Voice</legend>
+        <div class="row-2">
+          <div class="field">
+            <label for="s-voice" data-i18n="s.voiceSel">Voice</label>
+            <select id="s-voice"></select>
+            <p id="s-voice-note" class="hint" hidden></p>
+          </div>
+          <div class="field">
+            <label for="s-rate"><span data-i18n="s.rate">Speech rate</span>: <output id="s-rate-out">1.0</output>×</label>
+            <input id="s-rate" type="range" min="0.5" max="2" step="0.1">
+          </div>
+        </div>
+        <button type="button" class="btn btn-small gap-top" id="s-voice-test" data-i18n="btn.testVoice">Test voice</button>
+      </fieldset>
+
+      <fieldset class="group">
+        <legend data-i18n="s.sounds">Sounds</legend>
+        <div class="sound-rows">
+          <div class="sound-row"><label for="s-sound-work" data-i18n="s.workSound"></label><select id="s-sound-work" data-sound="work"></select><button type="button" class="icon-btn" data-preview="s-sound-work" data-i18n-title="btn.preview">▶</button></div>
+          <div class="sound-row"><label for="s-sound-rest" data-i18n="s.restSound"></label><select id="s-sound-rest" data-sound="rest"></select><button type="button" class="icon-btn" data-preview="s-sound-rest" data-i18n-title="btn.preview">▶</button></div>
+          <div class="sound-row"><label for="s-sound-finish" data-i18n="s.finishSound"></label><select id="s-sound-finish" data-sound="finish"></select><button type="button" class="icon-btn" data-preview="s-sound-finish" data-i18n-title="btn.preview">▶</button></div>
+        </div>
+        <div class="field">
+          <label for="s-volume" data-i18n="s.volume">Volume</label>
+          <input id="s-volume" type="range" min="0" max="1" step="0.05">
+        </div>
+        <label class="check"><input type="checkbox" id="s-countdown"> <span data-i18n="s.countdown"></span></label>
+        <label class="check"><input type="checkbox" id="s-vibrate"> <span data-i18n="s.vibrate"></span></label>
+      </fieldset>
+
+      <fieldset class="group">
+        <legend data-i18n="s.app">App</legend>
+        <button type="button" class="btn btn-small" id="btn-install" data-i18n="s.install" hidden>Install app</button>
+        <p class="hint" data-i18n="s.installHint"></p>
+        <p class="hint ok" id="offline-ready" data-i18n="s.installed" hidden></p>
+      </fieldset>
+
+      <fieldset class="group">
+        <legend data-i18n="s.data">Data</legend>
+        <div class="btn-row">
+          <button type="button" class="btn btn-small" id="btn-export" data-i18n="btn.export">Export JSON</button>
+          <label class="btn btn-small file-btn"><span data-i18n="btn.import">Import JSON</span><input type="file" id="file-import" accept="application/json,.json"></label>
+          <button type="button" class="btn btn-small btn-danger" id="btn-clear" data-i18n="btn.clear">Clear all data</button>
+        </div>
+        <p class="hint" data-i18n="s.dataHint"></p>
+      </fieldset>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="btn-row end">
+        <button value="cancel" class="btn" id="confirm-cancel" data-i18n="dlg.cancel">Cancel</button>
+        <button value="ok" class="btn btn-danger" id="confirm-ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/i18n.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/statistics.js"></script>
+  <script src="js/intervalManager.js"></script>
+  <script src="js/timerEngine.js"></script>
+  <script src="js/audioManager.js"></script>
+  <script src="js/voiceManager.js"></script>
+  <script src="js/mediaStore.js"></script>
+  <script src="js/workoutManager.js"></script>
+  <script src="js/navigation.js"></script>
+  <script src="js/planningView.js"></script>
+  <script src="js/workoutView.js"></script>
+  <script src="js/settingsView.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
