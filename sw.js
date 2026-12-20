@@ -4,13 +4,14 @@
  * first (works offline) and refreshed in the background when online.
  * Bump VERSION whenever files change so phones get the new version.
  */
-const VERSION = 'rwt-v2.1.0';
+const VERSION = 'rwt-v3.0.0';
 const FILES = [
   './',
   'index.html',
   'manifest.webmanifest',
   'css/style.css',
   'js/i18n.js',
+  'js/defaultPlan.js',
   'js/storage.js',
   'js/statistics.js',
   'js/intervalManager.js',

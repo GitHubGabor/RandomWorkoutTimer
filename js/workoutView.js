@@ -1,7 +1,8 @@
 /*
  * workoutView.js
  * Layout B – Workout mode: big timer, phase colours, controls, voice, sounds,
- * metronome, workout music and the completion summary. Drives one TimerEngine.
+ * metronome, workout music, the exercise video (muted by default, so the user's
+ * own music can play underneath) and the completion summary. Drives one TimerEngine.
  */
 (function (RWT) {
   'use strict';
@@ -12,12 +13,13 @@
   const settings = function () { return RWT.workoutManager.settings(); };
 
   let engine = null;
-  let session = null; // { entries, title, color, trainingName, transitionSec }
+  let session = null; // { entries, title, color, trainingName }
   let currentEntryIndex = -1;
   let audio = { key: '', el: null };
   let wakeLock = null;
   let lastBeep = null;
   let lastSnapshot = null;
+  let video = { key: '', kind: '', el: null, muted: true }; // muted stays as chosen for the session
 
   function text(id, value) { $(id).textContent = value; }
 
@@ -39,12 +41,9 @@
       p.textContent = w.description;
       desc.appendChild(p);
     }
-    const video = document.createElement('div');
-    video.className = 'media-preview';
-    desc.appendChild(video);
-    RWT.audioManager.renderMedia(video, w.media.videoUrl, 'video');
-    $('wo-desc-wrap').hidden = !w.description.trim() && !w.media.videoUrl.trim();
+    $('wo-desc-wrap').hidden = !w.description.trim();
     setupAudio(w);
+    setupVideo(w);
   }
 
   function setPhaseCard(state, label, sub) {
@@ -59,13 +58,29 @@
     const w = session.entries[p.entryIndex];
     let sub = '';
     if (p.type === 'work') sub = w.name;
-    else if (p.type === 'prepare') sub = holding || (p.waitForVoice && RWT.voiceManager.isBusy()) ? t('sub.reading') : t('sub.prepare');
-    else if (p.type === 'next') sub = t('sub.next', { name: w.name });
-    else if (p.type === 'before') sub = t('sub.before', { name: w.name });
+    else if (p.type === 'prepare') sub = holding || (p.waitForVoice && RWT.voiceManager.isBusy()) ? t('sub.reading') : t('sub.prepare', { name: w.name });
     else if (p.type === 'setRest') sub = t('sub.setRest', { n: p.set + 1 });
     else sub = t('sub.' + p.type);
     setPhaseCard(p.type, t('phase.' + p.type), sub);
-    $('c-skip').disabled = !RWT.TimerEngine.isWaiting(p);
+    renderNextButton(p);
+  }
+
+  /** "Next: Rest" / "Next: Snow angel" – what one press of the button jumps to. */
+  function nextLabel(cur, nx) {
+    if (!nx) return t('next.end');
+    const w = session.entries[nx.entryIndex];
+    if (nx.type === 'rest') return t('next.rest');
+    if (nx.type === 'setRest') return t('next.setRest');
+    if (nx.type === 'prepare' || !cur || nx.entryIndex !== cur.entryIndex) return w.name || t('def.untitled');
+    return t('next.work') + ' ' + nx.set + '/' + nx.rep;
+  }
+
+  function renderNextButton(p) {
+    const b = $('c-skip');
+    const label = nextLabel(p, engine ? engine.upcoming() : null);
+    b.textContent = t('c.nextTo', { what: label });
+    b.title = b.textContent;
+    b.disabled = !p;
   }
 
   function renderTick(s) {
@@ -179,6 +194,118 @@
   }
   function pauseAudio() { if (audio.el && audio.el.pause) audio.el.pause(); }
 
+  // ---------- exercise video ----------
+  /** Send a command to an embedded YouTube / Vimeo player (needs enablejsapi / api=1). */
+  function postToPlayer(cmd) {
+    const f = video.el;
+    if (!f || !f.contentWindow) return;
+    try {
+      if (video.kind === 'youtube') {
+        f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: cmd, args: [] }), '*');
+      } else if (video.kind === 'vimeo') {
+        const map = { playVideo: { method: 'play' }, pauseVideo: { method: 'pause' }, mute: { method: 'setVolume', value: 0 }, unMute: { method: 'setVolume', value: 1 } };
+        if (map[cmd]) f.contentWindow.postMessage(JSON.stringify(map[cmd]), '*');
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  /** Make the video match the timer: plays while running, sound as the toggle says. */
+  function syncVideo() {
+    const running = !!(engine && engine.status === 'running');
+    const el = video.el;
+    const btn = $('wo-video-sound');
+    btn.textContent = video.muted ? t('wo.soundOff') : t('wo.soundOn');
+    btn.setAttribute('aria-pressed', video.muted ? 'false' : 'true');
+    if (!el) return;
+    if (video.kind === 'file') {
+      el.muted = video.muted;
+      if (running) {
+        const pr = el.play();
+        if (pr && pr.catch) pr.catch(function () { /* blocked: the user can press play */ });
+      } else el.pause();
+    } else {
+      postToPlayer(video.muted ? 'mute' : 'unMute');
+      postToPlayer(running ? 'playVideo' : 'pauseVideo');
+    }
+  }
+
+  function clearVideo() {
+    if (video.el && video.kind === 'file') { video.el.pause(); video.el.removeAttribute('src'); }
+    video.key = '';
+    video.kind = '';
+    video.el = null;
+    $('wo-video').textContent = '';
+    $('wo-video-wrap').hidden = true;
+  }
+
+  function setupVideo(w) {
+    const m = w.media;
+    let key = '';
+    if (m.videoSource === 'file' && m.videoFileId) key = 'file:' + m.videoFileId;
+    if (m.videoSource === 'url' && m.videoUrl.trim()) key = 'url:' + m.videoUrl.trim();
+    if (key === video.key) return; // same video continues into the next exercise
+    clearVideo();
+    if (!key) return;
+    video.key = key;
+    const box = $('wo-video');
+    $('wo-video-wrap').hidden = false;
+    const addVideoEl = function (src) {
+      const v = document.createElement('video');
+      v.src = src;
+      v.muted = true;
+      v.loop = true;
+      v.playsInline = true;
+      v.setAttribute('playsinline', '');
+      v.preload = 'auto';
+      v.controls = true;
+      v.className = 'wo-video-el';
+      video.kind = 'file';
+      video.el = v;
+      box.appendChild(v);
+      syncVideo();
+    };
+    if (key.indexOf('file:') === 0) {
+      RWT.mediaStore.url(m.videoFileId).then(function (u) {
+        if (video.key !== key) return;
+        if (u) addVideoEl(u);
+        else {
+          const p = document.createElement('p');
+          p.className = 'hint';
+          p.textContent = t('media.videoMissing');
+          box.appendChild(p);
+        }
+      });
+      return;
+    }
+    const info = RWT.audioManager.classifyUrl(m.videoUrl, 'video');
+    if (info.kind === 'video') { addVideoEl(info.url); return; }
+    if (info.kind === 'youtube' || info.kind === 'vimeo') {
+      const id = info.embed.split('/').pop();
+      const params = info.kind === 'youtube'
+        ? '?enablejsapi=1&mute=1&loop=1&playlist=' + id + '&playsinline=1&rel=0&modestbranding=1' + (/^https?:$/.test(location.protocol) ? '&origin=' + encodeURIComponent(location.origin) : '')
+        : '?api=1&muted=1&loop=1&playsinline=1';
+      const f = document.createElement('iframe');
+      f.src = info.embed + params;
+      f.title = 'Video';
+      f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+      f.allowFullscreen = true;
+      f.referrerPolicy = 'strict-origin-when-cross-origin';
+      f.className = 'media-frame';
+      // the player inside needs a moment after "load" before it accepts commands
+      f.addEventListener('load', function () {
+        [400, 1200, 2500].forEach(function (ms) { window.setTimeout(function () { if (video.el === f) syncVideo(); }, ms); });
+      });
+      video.kind = info.kind;
+      video.el = f;
+      box.appendChild(f);
+      syncVideo();
+      return;
+    }
+    // a link that cannot be embedded: show it as a plain link
+    RWT.audioManager.renderMedia(box, m.videoUrl, 'video');
+    $('wo-video-sound').hidden = true;
+  }
+
   // ---------- device helpers ----------
   async function requestWakeLock() {
     try {
@@ -195,13 +322,24 @@
     if (settings().vibrate && navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) { /* ignore */ } }
   }
 
-  /** What the voice says when a phase starts. */
+  /**
+   * What the voice says when a phase starts.
+   *  - PREPARE (the pause before the exercise): the name (+ the description, if ticked)
+   *  - first repetition of a set: the name, if "at the start of every set" is ticked
+   *    (or for set 1 with "once", when the exercise has no PREPARE pause)
+   */
   function announce(p, w) {
+    const v = w.voice;
+    const nameOn = v.nameFirstSet || v.nameEverySet;
     if (p.type === 'prepare') {
-      if (p.waitForVoice) RWT.app.speak(w.name + '. ' + w.description.trim());
-      else if (w.voice.announce) RWT.app.speak(w.name);
-    } else if (p.type === 'work' && w.voice.announce) {
-      RWT.app.speak(w.name);
+      if (p.waitForVoice) RWT.app.speak((nameOn ? w.name + '. ' : '') + w.description.trim());
+      else if (nameOn) RWT.app.speak(w.name);
+    } else if (p.type === 'work' && p.rep === 1) {
+      if (p.set === 1) {
+        if (nameOn && !RWT.intervalManager.needsPrepare(w)) RWT.app.speak(w.name);
+      } else if (v.nameEverySet) {
+        RWT.app.speak(w.name);
+      }
     }
   }
 
@@ -219,10 +357,6 @@
       RWT.audioManager.play(p.type === 'work' ? so.work : so.rest);
       vibrate(p.type === 'work' ? [250] : [80, 60, 80]);
       announce(p, w);
-    },
-    onEntryChange: function (p) {
-      const w = session.entries[p.entryIndex];
-      if (w.voice.announce && p.duration > 0) RWT.app.speak(t('say.next', { name: w.name }));
     },
     holdPhase: function () { return RWT.voiceManager.isBusy(); },
     onTick: renderTick,
@@ -242,6 +376,7 @@
         RWT.audioManager.stopMetronome();
         if (st === 'paused') { RWT.voiceManager.cancel(); pauseAudio(); }
       }
+      syncVideo();
     },
     onFinish: function (summary) {
       RWT.audioManager.cleanup();
@@ -309,7 +444,7 @@
 
   function renderReady() {
     const w = session.entries[0];
-    const est = RWT.statistics.estimatePlan(session.entries, session.transitionSec, settings().voice.rate);
+    const est = RWT.statistics.estimatePlan(session.entries, settings().voice.rate);
     setPhaseCard('ready', t('phase.ready'), t('sub.ready'));
     text('countdown', '00:00');
     $('phase-bar-fill').style.transform = 'scaleX(0)';
@@ -323,7 +458,7 @@
   }
 
   // ---------- public ----------
-  /** opts: { title, color, trainingName, transitionSec } */
+  /** opts: { title, color, trainingName } */
   function load(entries, opts) {
     if (!engine) engine = new RWT.TimerEngine(hooks);
     session = Object.assign({ entries: JSON.parse(JSON.stringify(entries)) }, opts);
@@ -331,13 +466,24 @@
     lastSummary = null;
     lastSnapshot = null;
     clearAudio();
-    engine.load(session.entries, { title: session.title, transitionSec: session.transitionSec || 0, rate: settings().voice.rate });
+    clearVideo();
+    $('wo-video-sound').hidden = false;
+    engine.load(session.entries, { title: session.title, rate: settings().voice.rate });
     $('wo-none').hidden = true;
     $('wo-summary').hidden = true;
     $('wo-session').hidden = false;
     showEntry(0);
     renderReady();
     renderControls();
+    renderVoiceWarning();
+  }
+
+  /** Short warning on the workout screen when no voice of the app language exists. */
+  function renderVoiceWarning() {
+    const p = $('wo-voice-missing');
+    const miss = RWT.voiceManager.isMissing(RWT.i18n.speechLang());
+    p.hidden = !miss;
+    if (miss) p.textContent = t('t.voiceMissing', { lang: RWT.i18n.langName() });
   }
 
   function start() {
@@ -374,6 +520,8 @@
     if (!session) return;
     if (!$('wo-summary').hidden && lastSummary) { showSummary(lastSummary); return; }
     if (currentEntryIndex >= 0) showEntry(currentEntryIndex);
+    syncVideo();
+    renderVoiceWarning();
     if (engine.status === 'ready') renderReady();
     else if (engine.phase) {
       renderPhase(engine.phase, engine.holding);
@@ -390,6 +538,10 @@
       if (!engine) return;
       RWT.voiceManager.cancel();
       engine.skip();
+    });
+    $('wo-video-sound').addEventListener('click', function () {
+      video.muted = !video.muted;
+      syncVideo();
     });
     $('c-restart').addEventListener('click', restart);
     $('c-stop').addEventListener('click', confirmStop);
@@ -411,8 +563,9 @@
         if (engine.status === 'running') engine.pause();
         else if (engine.status === 'paused') { RWT.audioManager.unlock(); engine.resume(); }
         else if (engine.status === 'ready') start();
-      } else if (e.key === 's' || e.key === 'S') {
-        if (RWT.TimerEngine.isWaiting(engine.phase)) RWT.voiceManager.cancel();
+      } else if (/^[nNsS]$/.test(e.key)) {
+        if (!engine.isActive()) return;
+        RWT.voiceManager.cancel();
         engine.skip();
       }
     });
@@ -428,6 +581,7 @@
       if (isActive()) { e.preventDefault(); e.returnValue = ''; }
     });
     RWT.i18n.onChange(relabel);
+    RWT.voiceManager.onVoicesChanged(function () { if (session) renderVoiceWarning(); });
     renderControls();
   }
 

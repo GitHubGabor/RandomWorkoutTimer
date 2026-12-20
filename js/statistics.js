@@ -2,10 +2,10 @@
  * statistics.js
  * Duration estimates (min/max), time formatting and workout history.
  *
- *   N = sets × repetitions per set
- *   W = work duration in seconds
- *   before:  N intervals      after: N intervals      between: max(N − 1, 0) intervals
- *   min = N×W + Σ(count × min)      max = N×W + Σ(count × max)
+ *   N = sets × repetitions per set,  W = work seconds (+ random extra min…max)
+ *   random rest between repetitions: sets × (reps − 1) times (only inside a set)
+ *   fixed set rest: sets − 1 times
+ *   min = prep + N×Wmin + restCount×restMin + setRests×setRestSec   (max likewise)
  */
 (function (RWT) {
   'use strict';
@@ -43,17 +43,15 @@
     return x && x.enabled ? [ws + x.min, ws + x.max] : [ws, ws];
   }
 
-  /** How many intervals of a kind happen for n repetitions (sets needed for setRest). */
-  function intervalCount(key, n, sets) {
-    if (key === 'between') return Math.max(n - 1, 0);
-    if (key === 'setRest') return n > 0 ? Math.max((sets | 0) - 1, 0) : 0;
-    return n; // before / after
+  /** Random rests between repetitions: only inside a set, never after its last repetition. */
+  function repRestCount(w) {
+    const n = totalReps(w);
+    return n > 0 ? (w.sets | 0) * Math.max((w.reps | 0) - 1, 0) : 0;
   }
 
-  /** Pause before an exercise inside a training (none before the first one). */
-  function gapBefore(w, i, transitionSec) {
-    if (i === 0) return 0;
-    return w._gap !== undefined ? w._gap : (transitionSec || 0);
+  /** Fixed rests between sets: after every set except the last. */
+  function setRestCount(w) {
+    return totalReps(w) > 0 ? Math.max((w.sets | 0) - 1, 0) : 0;
   }
 
   /** Estimate for one exercise, in seconds: { min, max, n, w, prep } (prep included). */
@@ -62,27 +60,25 @@
     const ws = workSeconds(w);
     const wr = workRange(w);
     const prep = prepSeconds(w, rate);
-    let min = n * wr[0] + prep;
-    let max = n * wr[1] + prep;
-    RWT.storage.INTERVAL_KEYS.forEach(function (k) {
-      const it = w.intervals[k];
-      if (!it || !it.enabled) return;
-      const c = intervalCount(k, n, w.sets);
-      min += c * it.min;
-      max += c * it.max;
-    });
+    const sr = setRestCount(w) * (w.setRestSec | 0);
+    let min = n * wr[0] + prep + sr;
+    let max = n * wr[1] + prep + sr;
+    if (w.repRest && w.repRest.enabled) {
+      const c = repRestCount(w);
+      min += c * w.repRest.min;
+      max += c * w.repRest.max;
+    }
     return { min: min, max: max, n: n, w: ws, prep: prep };
   }
 
-  /** Sum of entry estimates, plus an optional fixed transition between entries. */
-  function estimatePlan(workouts, transitionSec, rate) {
+  /** Sum of the estimates of several exercises. */
+  function estimatePlan(workouts, rate) {
     let min = 0;
     let max = 0;
-    workouts.forEach(function (w, i) {
+    workouts.forEach(function (w) {
       const e = estimate(w, rate);
-      const g = gapBefore(w, i, transitionSec);
-      min += e.min + g;
-      max += e.max + g;
+      min += e.min;
+      max += e.max;
     });
     return { min: min, max: max };
   }
@@ -123,11 +119,11 @@
     UNIT_SECONDS: UNIT_SECONDS,
     workSeconds: workSeconds,
     totalReps: totalReps,
-    intervalCount: intervalCount,
+    repRestCount: repRestCount,
+    setRestCount: setRestCount,
     estimate: estimate,
     estimatePlan: estimatePlan,
     workRange: workRange,
-    gapBefore: gapBefore,
     prepSeconds: prepSeconds,
     speechSeconds: speechSeconds,
     formatDuration: formatDuration,

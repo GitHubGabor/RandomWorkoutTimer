@@ -84,7 +84,7 @@
       b.setAttribute('aria-pressed', tr.id === trainingId ? 'true' : 'false');
       b.appendChild(el('span', 'tr-tile-name', tr.name || t('def.untitled')));
       const n = tr.exercises.length;
-      const est = ST().estimatePlan(tr.exercises, tr.transitionSec, rate());
+      const est = ST().estimatePlan(tr.exercises, rate());
       b.appendChild(el('span', 'tr-tile-meta', (n === 1 ? t('tr.exCount1') : t('tr.exCount', { n: n })) + (n ? ' · ' + ST().formatRange(est) : '')));
       const next = tr.nextTrainingId ? WM().getTraining(tr.nextTrainingId) : null;
       if (next) b.appendChild(el('span', 'tr-tile-meta tr-tile-next', '→ ' + (next.name || t('def.untitled'))));
@@ -120,9 +120,8 @@
     const tr = training();
     if (!tr) return;
     if (document.activeElement !== $('tr-name')) $('tr-name').value = tr.name;
-    if (document.activeElement !== $('tr-transition')) $('tr-transition').value = tr.transitionSec;
     markSwatch($('tr-colors'), tr.color);
-    const est = ST().estimatePlan(tr.exercises, tr.transitionSec, rate());
+    const est = ST().estimatePlan(tr.exercises, rate());
     $('tr-estimate').textContent = tr.exercises.length ? ST().formatRange(est) : '—';
     const i = WM().trainings().indexOf(tr);
     $('tr-left').disabled = i <= 0;
@@ -144,7 +143,7 @@
     if (chain.length > 1) {
       const all = WM().chainEntries(tr.id);
       $('tr-chain-info').textContent = chain.map(function (x) { return x.name || t('def.untitled'); }).join(' → ') + ' · ' +
-        t('tr.chainEst', { range: ST().formatRange(ST().estimatePlan(all, 0, rate())) });
+        t('tr.chainEst', { range: ST().formatRange(ST().estimatePlan(all, rate())) });
     } else {
       $('tr-chain-info').textContent = t('tr.chainHint');
     }
@@ -166,6 +165,13 @@
       const name = w.name || t('def.untitled');
       const li = el('li', 'wcard' + (w.id === exerciseId ? ' is-selected' : '') + (v.canStart ? '' : ' is-draft'));
       li.style.setProperty('--c', w.color);
+      li.setAttribute('data-id', w.id);
+      const handle = el('button', 'wcard-handle', '⠿');
+      handle.type = 'button';
+      handle.setAttribute('aria-label', t('ex.drag', { name: name }));
+      handle.title = t('ex.drag', { name: name });
+      setupDrag(handle, li, w.id);
+      li.appendChild(handle);
       const main = el('button', 'wcard-main');
       main.type = 'button';
       main.setAttribute('aria-pressed', w.id === exerciseId ? 'true' : 'false');
@@ -179,11 +185,102 @@
       main.addEventListener('click', function () { selectExercise(w.id); });
       li.appendChild(main);
       const acts = el('div', 'wcard-actions');
-      acts.appendChild(iconBtn('▲', t('ex.moveUp', { name: name }), i === 0, function () { WM().moveExercise(w.id, -1); }));
-      acts.appendChild(iconBtn('▼', t('ex.moveDown', { name: name }), i === items.length - 1, function () { WM().moveExercise(w.id, 1); }));
       acts.appendChild(iconBtn('▶', t('ex.startOne', { name: name }), false, function () { startExercise(w.id); }, 'icon-start'));
+      acts.appendChild(iconBtn('🗑', t('ex.deleteOne', { name: name }), false, function () { confirmDeleteExercise(w.id); }, 'icon-delete'));
       li.appendChild(acts);
       list.appendChild(li);
+    });
+    fillAddExisting();
+  }
+
+  /** "Add existing exercise" dropdown: every exercise of every training, grouped by training. */
+  function fillAddExisting() {
+    const sel = $('add-existing');
+    sel.textContent = '';
+    const first = el('option', '', t('tr.addExisting'));
+    first.value = '';
+    sel.appendChild(first);
+    let count = 0;
+    WM().trainings().forEach(function (tr) {
+      if (!tr.exercises.length) return;
+      const g = el('optgroup');
+      g.label = tr.name || t('def.untitled');
+      tr.exercises.forEach(function (e) {
+        const o = el('option', '', e.name || t('def.untitled'));
+        o.value = e.id;
+        g.appendChild(o);
+        count++;
+      });
+      sel.appendChild(g);
+    });
+    sel.value = '';
+    sel.disabled = count === 0 || !training();
+  }
+
+  /**
+   * Drag and drop with pointer events (mouse, touch and pen), started from the ⠿ handle.
+   * The card follows the finger; the others shift to show where it will land.
+   * Keyboard: ArrowUp / ArrowDown on the handle.
+   */
+  function setupDrag(handle, li, id) {
+    let drag = null;
+    handle.addEventListener('pointerdown', function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      const list = $('exercise-list');
+      const cards = Array.prototype.slice.call(list.children);
+      drag = {
+        pointer: e.pointerId,
+        startY: e.clientY,
+        from: cards.indexOf(li),
+        to: cards.indexOf(li),
+        rects: cards.map(function (c) { return c.getBoundingClientRect(); }),
+        cards: cards,
+      };
+      try { handle.setPointerCapture(e.pointerId); } catch (_) { /* old browsers */ }
+      li.classList.add('is-dragging');
+      list.classList.add('is-sorting');
+    });
+    handle.addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== drag.pointer) return;
+      e.preventDefault();
+      const dy = e.clientY - drag.startY;
+      li.style.transform = 'translateY(' + dy + 'px)';
+      const r = drag.rects[drag.from];
+      const center = r.top + r.height / 2 + dy;
+      let to = 0;
+      drag.rects.forEach(function (rc, i) {
+        if (i !== drag.from && center > rc.top + rc.height / 2) to++;
+      });
+      drag.to = to;
+      const h = r.height + 8; // card height + list gap
+      drag.cards.forEach(function (c, i) {
+        if (i === drag.from) return;
+        let shift = 0;
+        if (drag.from < to && i > drag.from && i <= to) shift = -h;
+        if (drag.from > to && i < drag.from && i >= to) shift = h;
+        c.style.transform = shift ? 'translateY(' + shift + 'px)' : '';
+      });
+    });
+    function end(e) {
+      if (!drag || (e && e.pointerId !== drag.pointer)) return;
+      const d = drag;
+      drag = null;
+      d.cards.forEach(function (c) { c.style.transform = ''; });
+      li.classList.remove('is-dragging');
+      $('exercise-list').classList.remove('is-sorting');
+      if (d.to !== d.from) WM().moveExerciseTo(id, d.to);
+    }
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    handle.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      const tr = training();
+      const i = tr.exercises.findIndex(function (x) { return x.id === id; });
+      WM().moveExerciseTo(id, i + (e.key === 'ArrowUp' ? -1 : 1));
+      const again = document.querySelector('#exercise-list [data-id="' + id + '"] .wcard-handle');
+      if (again) again.focus();
     });
   }
 
@@ -197,6 +294,26 @@
     return b;
   }
 
+  function confirmDeleteExercise(id) {
+    const tr = training();
+    const w = tr && tr.exercises.find(function (x) { return x.id === id; });
+    if (!w) return;
+    RWT.ui.confirm(t('dlg.sure'), t('dlg.deleteExText', { name: w.name || t('def.untitled') }), t('dlg.delete')).then(function (ok) {
+      if (!ok) return;
+      const items = tr.exercises;
+      const i = items.indexOf(w);
+      WM().removeExercise(w.id);
+      RWT.mediaStore.gc(WM().usedFileIds());
+      if (exerciseId === id) {
+        const next = items[i] || items[i - 1];
+        exerciseId = next ? next.id : null;
+        fillForm();
+      }
+      renderExercises();
+      RWT.ui.toast(t('t.deleted'));
+    });
+  }
+
   function selectExercise(id) {
     exerciseId = id;
     stopMetroPreview();
@@ -207,7 +324,7 @@
 
   // ---------- editor ----------
   function errorKey(path) {
-    const m = path.match(/^(intervals\.\w+|workExtra)\.(min|max|enabled)$/);
+    const m = path.match(/^(workExtra|repRest)\.(min|max|enabled)$/);
     return m ? m[1] : path;
   }
 
@@ -243,7 +360,7 @@
   }
 
   /**
-   * One "checkbox + min/max seconds" row. path = 'intervals.before' or 'workExtra'.
+   * One "checkbox + min/max seconds" row. path = 'workExtra' or 'repRest'.
    * titleKey/noteKey are i18n keys; the row's error line is data-error-for=path.
    */
   function buildRangeRow(box, path, titleKey, noteKey) {
@@ -298,12 +415,11 @@
     box.appendChild(row);
   }
 
-  function buildIntervalRows() {
-    const box = $('interval-rows');
-    RWT.storage.INTERVAL_KEYS.forEach(function (k) { buildRangeRow(box, 'intervals.' + k, 'iv.' + k, 'iv.' + k + 'Note'); });
-    buildRangeRow($('work-extra-rows'), 'workExtra', 'g.workExtra', 'f.workExtraNote');
+  function buildRangeRows() {
+    const box = $('range-rows');
+    buildRangeRow(box, 'workExtra', 'g.workExtra', 'f.workExtraNote');
+    buildRangeRow(box, 'repRest', 'g.repRest', 'f.repRestNote');
     RWT.i18n.apply(box); // the rows are built after the first translation pass
-    RWT.i18n.apply($('work-extra-rows'));
   }
 
   function fillForm() {
@@ -320,6 +436,7 @@
     });
     markSwatch($('ex-colors'), w.color);
     renderAudioSource();
+    renderVideoSource();
     renderMediaPreview('audio');
     renderMediaPreview('video');
     refreshDerived();
@@ -333,13 +450,13 @@
     $('ed-estimate').textContent = ST().formatRange(est);
     $('ed-estimate-detail').textContent = t('ex.detail', { n: est.n, w: ST().formatDuration(est.w) });
     showErrors(v.fields);
-    RWT.storage.INTERVAL_KEYS.forEach(function (k) {
-      const it = w.intervals[k];
-      const row = document.querySelector('[data-range="intervals.' + k + '"]');
-      row.classList.toggle('is-off', !it.enabled);
-      const c = ST().intervalCount(k, est.n, w.sets);
-      row.querySelector('.interval-count').textContent = it.enabled ? (c === 1 ? t('iv.count1') : t('iv.count', { n: c })) : t('iv.off');
-    });
+    const rRow = document.querySelector('[data-range="repRest"]');
+    const c = ST().repRestCount(w);
+    rRow.classList.toggle('is-off', !w.repRest.enabled);
+    rRow.querySelector('.interval-count').textContent = w.repRest.enabled ? (c === 1 ? t('iv.count1') : t('iv.count', { n: c })) : t('iv.off');
+    const sc = ST().setRestCount(w);
+    $('f-setrest-count').textContent = t('f.setRestHint') + ((w.setRestSec | 0) > 0 && sc > 0 ? ' (' + (sc === 1 ? t('iv.count1') : t('iv.count', { n: sc })) + ')' : '');
+    renderVoiceMissing();
     const xRow = document.querySelector('[data-range="workExtra"]');
     const wr = ST().workRange(w);
     xRow.classList.toggle('is-off', !w.workExtra.enabled);
@@ -374,6 +491,7 @@
     if (path === 'media.audioUrl') debounceMedia('audio');
     if (path === 'media.videoUrl') debounceMedia('video');
     if (path === 'media.audioSource') renderAudioSource();
+    if (path === 'media.videoSource') { renderVideoSource(); renderMediaPreview('video'); }
   }
 
   /** On blur: an invalid number goes back to the last saved value. */
@@ -400,7 +518,70 @@
   function renderMediaPreview(kind) {
     const w = exercise();
     if (!w) return;
+    if (kind === 'video' && w.media.videoSource !== 'url') { $('video-preview').textContent = ''; return; }
     RWT.audioManager.renderMedia($(kind + '-preview'), kind === 'audio' ? w.media.audioUrl : w.media.videoUrl, kind);
+  }
+
+  /** "Voice" box: tell the user when no voice of the app language is installed. */
+  function renderVoiceMissing() {
+    const p = $('ed-voice-missing');
+    const missing = RWT.voiceManager.isMissing(RWT.i18n.speechLang());
+    p.hidden = !missing;
+    if (missing) p.textContent = t('voice.missing', { lang: RWT.i18n.langName() }) + ' ' + t('voice.howto');
+  }
+
+  function renderVideoSource() {
+    const w = exercise();
+    if (!w) return;
+    const src = w.media.videoSource;
+    $('vsrc-file').hidden = src !== 'file';
+    $('vsrc-url').hidden = src !== 'url';
+    $('video-workout-hint').hidden = src === 'none';
+    const box = $('video-file-current');
+    box.textContent = '';
+    if (src !== 'file') return;
+    if (!w.media.videoFileId) {
+      box.appendChild(el('p', 'hint', t('media.noVideo')));
+      return;
+    }
+    const id = w.media.videoFileId;
+    const row = el('div', 'file-row');
+    row.appendChild(el('span', 'file-name', '🎬 ' + (w.media.videoFileName || 'video')));
+    const rm = el('button', 'btn btn-small btn-danger', t('btn.removeFile'));
+    rm.type = 'button';
+    rm.addEventListener('click', function () {
+      WM().updateExercise(w.id, 'media.videoFileId', '');
+      WM().updateExercise(w.id, 'media.videoFileName', '');
+      RWT.mediaStore.gc(WM().usedFileIds());
+      renderVideoSource();
+    });
+    row.appendChild(rm);
+    box.appendChild(row);
+    RWT.mediaStore.url(id).then(function (u) {
+      if (exercise() !== w || w.media.videoFileId !== id) return;
+      if (!u) { box.appendChild(el('p', 'field-error', t('media.videoMissing'))); return; }
+      const v = el('video', 'media-file-video');
+      v.src = u;
+      v.controls = true;
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'metadata';
+      box.appendChild(v);
+    });
+  }
+
+  function saveVideoBlob(blob, name) {
+    const w = exercise();
+    if (!w) return;
+    RWT.mediaStore.put(blob, name, RWT.mediaStore.MAX_VIDEO_MB).then(function (id) {
+      WM().updateExercise(w.id, 'media.videoFileId', id);
+      WM().updateExercise(w.id, 'media.videoFileName', name);
+      WM().updateExercise(w.id, 'media.videoSource', 'file');
+      RWT.mediaStore.gc(WM().usedFileIds());
+      if (exercise() === w) renderVideoSource();
+    }).catch(function (e) {
+      RWT.ui.toast(e && e.message === 'too-big' ? t('media.fileTooBig', { mb: RWT.mediaStore.MAX_VIDEO_MB }) : t('t.readFail'));
+    });
   }
 
   function renderAudioSource() {
@@ -532,7 +713,7 @@
       return;
     }
     const tr = WM().findExercise(id).training;
-    RWT.app.startSession([w], { title: w.name, color: tr.color, trainingName: tr.name, transitionSec: 0 });
+    RWT.app.startSession([w], { title: w.name, color: tr.color, trainingName: tr.name });
   }
 
   function startTraining() {
@@ -549,7 +730,7 @@
       return;
     }
     const title = WM().chain(tr.id).map(function (x) { return x.name || t('def.untitled'); }).join(' → ');
-    RWT.app.startSession(entries, { title: title, color: tr.color, trainingName: tr.name, transitionSec: tr.transitionSec });
+    RWT.app.startSession(entries, { title: title, color: tr.color, trainingName: tr.name });
   }
 
   function renderAll() {
@@ -562,7 +743,7 @@
 
   // ---------- init ----------
   function init() {
-    buildIntervalRows();
+    buildRangeRows();
     buildSwatches($('tr-colors'), function (c) { if (trainingId) WM().updateTraining(trainingId, 'color', c); });
     buildSwatches($('ex-colors'), function (c) { if (exerciseId) WM().updateExercise(exerciseId, 'color', c); markSwatch($('ex-colors'), c); });
 
@@ -578,17 +759,6 @@
 
     // training head
     $('tr-name').addEventListener('input', function () { if (trainingId) WM().updateTraining(trainingId, 'name', this.value); });
-    $('tr-transition').addEventListener('input', function () {
-      const v = Number(this.value);
-      const ok = this.value.trim() !== '' && Number.isInteger(v) && v >= 0 && v <= 600;
-      $('tr-transition-error').textContent = ok ? '' : t('v.range', { min: 0, max: 600 });
-      if (ok && trainingId) WM().updateTraining(trainingId, 'transitionSec', v);
-    });
-    $('tr-transition').addEventListener('change', function () {
-      const tr = training();
-      if (tr) this.value = tr.transitionSec;
-      $('tr-transition-error').textContent = '';
-    });
     $('tr-start').addEventListener('click', startTraining);
     $('tr-next').addEventListener('change', function () { if (trainingId) WM().updateTraining(trainingId, 'nextTrainingId', this.value); });
     $('btn-save-plan').addEventListener('click', function () {
@@ -629,27 +799,21 @@
       $('f-name').focus();
       $('f-name').select();
     });
+    $('add-existing').addEventListener('change', function () {
+      const src = this.value;
+      this.value = '';
+      if (!src || !trainingId) return;
+      const ex = WM().copyExerciseTo(trainingId, src);
+      if (!ex) return;
+      selectExercise(ex.id);
+      RWT.ui.toast(t('t.added', { name: ex.name || t('def.untitled') }));
+    });
     $('ed-start').addEventListener('click', function () { if (exerciseId) startExercise(exerciseId); });
     $('ed-duplicate').addEventListener('click', function () {
       const c = WM().duplicateExercise(exerciseId);
       if (c) { selectExercise(c.id); RWT.ui.toast(t('t.duplicated')); }
     });
-    $('ed-delete').addEventListener('click', function () {
-      const w = exercise();
-      if (!w) return;
-      RWT.ui.confirm(t('dlg.deleteEx'), t('dlg.deleteExText', { name: w.name || t('def.untitled') }), t('dlg.delete')).then(function (ok) {
-        if (!ok) return;
-        const items = training().exercises;
-        const i = items.indexOf(w);
-        WM().removeExercise(w.id);
-        RWT.mediaStore.gc(WM().usedFileIds());
-        const next = items[i] || items[i - 1];
-        exerciseId = next ? next.id : null;
-        fillForm();
-        renderExercises();
-        RWT.ui.toast(t('t.deleted'));
-      });
-    });
+    $('ed-delete').addEventListener('click', function () { if (exerciseId) confirmDeleteExercise(exerciseId); });
 
     $('btn-voice-test').addEventListener('click', function () {
       const w = exercise();
@@ -675,6 +839,12 @@
       this.value = '';
     });
     $('btn-record').addEventListener('click', toggleRecording);
+    $('f-video-file').addEventListener('change', function () {
+      const f = this.files && this.files[0];
+      if (f) saveVideoBlob(f, f.name);
+      this.value = '';
+    });
+    RWT.voiceManager.onVoicesChanged(function () { if (exercise()) renderVoiceMissing(); });
 
     $('voice-unsupported').hidden = RWT.voiceManager.isSupported();
 

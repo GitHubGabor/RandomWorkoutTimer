@@ -106,7 +106,7 @@
     return out;
   }
 
-  /** Exercises of a whole chain, each marked with its training and the pause before it. */
+  /** Exercises of a whole chain, each marked with its training. */
   function chainEntries(id) {
     const list = [];
     chain(id).forEach(function (tr) {
@@ -114,7 +114,6 @@
         const c = clone(e);
         c._trainingName = tr.name;
         c._trainingColor = tr.color;
-        c._gap = tr.transitionSec; // first exercise of a chained training also gets it
         list.push(c);
       });
     });
@@ -140,6 +139,10 @@
       name: t('def.exercise', { n: n }),
       color: RWT.storage.COLORS[(n + 4) % RWT.storage.COLORS.length],
     });
+    const tpl = data.settings.template || {};
+    ex.metronome.enabled = !!tpl.metronome;
+    ex.workExtra.enabled = !!tpl.workExtra;
+    ex.repRest.enabled = !!tpl.repRest;
     tr.exercises.push(ex);
     flush();
     notify('created', ex.id);
@@ -158,6 +161,29 @@
     return copy;
   }
 
+  /** Add a copy of any saved exercise (from any training) to the end of a training. */
+  function copyExerciseTo(trainingId, sourceId) {
+    const tr = getTraining(trainingId);
+    const src = getExercise(sourceId);
+    if (!tr || !src) return null;
+    const copy = clone(src);
+    copy.id = RWT.storage.uid('ex');
+    tr.exercises.push(copy);
+    tr.updatedAt = new Date().toISOString();
+    flush();
+    notify('created', copy.id);
+    return copy;
+  }
+
+  /** Every exercise of every training (for the "add existing exercise" list). */
+  function allExercises() {
+    const out = [];
+    data.trainings.forEach(function (tr) {
+      tr.exercises.forEach(function (e) { out.push({ training: tr, exercise: e }); });
+    });
+    return out;
+  }
+
   function removeExercise(id) {
     const f = findExercise(id);
     if (!f) return;
@@ -174,6 +200,20 @@
     }
   }
 
+  /** Drag and drop: put the exercise at position `to` (0-based) in its training. */
+  function moveExerciseTo(id, to) {
+    const f = findExercise(id);
+    if (!f) return;
+    const list = f.training.exercises;
+    const from = list.indexOf(f.exercise);
+    to = Math.max(0, Math.min(list.length - 1, to));
+    if (from === to) return;
+    list.splice(to, 0, list.splice(from, 1)[0]);
+    f.training.updatedAt = new Date().toISOString();
+    flush();
+    notify('reordered', id);
+  }
+
   function getPath(obj, path) {
     return path.split('.').reduce(function (o, k) { return o == null ? undefined : o[k]; }, obj);
   }
@@ -184,7 +224,7 @@
     keys.reduce(function (o, k) { return o[k]; }, obj)[last] = value;
   }
 
-  /** Update one exercise field, e.g. updateExercise(id, 'intervals.before.min', 5). */
+  /** Update one exercise field, e.g. updateExercise(id, 'repRest.min', 5). */
   function updateExercise(id, path, value) {
     const f = findExercise(id);
     if (!f) return;
@@ -202,11 +242,9 @@
     const fields = {};
     const start = [];
     if (!ex.name.trim()) fields.name = t('v.nameReq');
-    RWT.storage.INTERVAL_KEYS.forEach(function (k) {
-      const it = ex.intervals[k];
-      if (it.min > it.max) fields['intervals.' + k + '.min'] = t('v.minMax');
+    RWT.storage.RANGE_KEYS.forEach(function (k) {
+      if (ex[k].enabled && ex[k].min > ex[k].max) fields[k + '.min'] = t('v.minMax');
     });
-    if (ex.workExtra.min > ex.workExtra.max) fields['workExtra.min'] = t('v.minMax');
     if (RWT.statistics.workSeconds(ex) <= 0) start.push(t('v.work'));
     if ((ex.sets | 0) <= 0) start.push(t('v.sets'));
     if ((ex.reps | 0) <= 0) start.push(t('v.reps'));
@@ -222,11 +260,14 @@
     notify('settings', path);
   }
 
-  /** Ids of every audio file still used by an exercise (for clean-up). */
+  /** Ids of every audio / video file still used by an exercise (for clean-up). */
   function usedFileIds() {
     const ids = [];
     data.trainings.forEach(function (tr) {
-      tr.exercises.forEach(function (e) { if (e.media.audioFileId) ids.push(e.media.audioFileId); });
+      tr.exercises.forEach(function (e) {
+        if (e.media.audioFileId) ids.push(e.media.audioFileId);
+        if (e.media.videoFileId) ids.push(e.media.videoFileId);
+      });
     });
     return ids;
   }
@@ -271,6 +312,9 @@
     duplicateExercise: duplicateExercise,
     removeExercise: removeExercise,
     moveExercise: moveExercise,
+    moveExerciseTo: moveExerciseTo,
+    copyExerciseTo: copyExerciseTo,
+    allExercises: allExercises,
     updateExercise: updateExercise,
     getPath: getPath,
     validate: validate,

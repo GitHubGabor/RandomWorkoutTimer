@@ -1,6 +1,7 @@
 /*
  * settingsView.js
- * The Settings dialog: theme, voice, sounds, app install and data tools.
+ * The Settings dialog: theme, voice, new-exercise defaults, sounds, app install
+ * and data tools.
  * Every change is saved immediately through workoutManager.setSetting().
  */
 (function (RWT) {
@@ -29,8 +30,8 @@
     list.forEach(function (v) { sel.appendChild(opt(v.voiceURI, v.name + ' (' + v.lang + ')')); });
     sel.value = list.some(function (v) { return v.voiceURI === s.voice.uri; }) ? s.voice.uri : '';
     const note = $('s-voice-note');
-    note.hidden = list.length > 0 || !RWT.voiceManager.isSupported();
-    note.textContent = t('s.voiceNone', { lang: langName });
+    note.hidden = !RWT.voiceManager.isMissing(langCode);
+    note.textContent = t('voice.missing', { lang: RWT.i18n.langName() }) + ' ' + t('voice.howto');
     sel.disabled = !RWT.voiceManager.isSupported();
   }
 
@@ -52,6 +53,7 @@
     $('s-volume').value = s.sounds.volume;
     $('s-countdown').checked = s.countdownBeeps;
     $('s-vibrate').checked = s.vibrate;
+    document.querySelectorAll('[data-tpl]').forEach(function (cb) { cb.checked = !!s.template[cb.getAttribute('data-tpl')]; });
     fillVoices();
     fillSounds();
   }
@@ -135,6 +137,9 @@
     $('s-volume').addEventListener('change', function () { RWT.audioManager.play('beep'); });
     $('s-countdown').addEventListener('change', function () { WM().setSetting('countdownBeeps', this.checked); });
     $('s-vibrate').addEventListener('change', function () { WM().setSetting('vibrate', this.checked); });
+    document.querySelectorAll('[data-tpl]').forEach(function (cb) {
+      cb.addEventListener('change', function () { WM().setSetting('template.' + cb.getAttribute('data-tpl'), cb.checked); });
+    });
 
     $('btn-export').addEventListener('click', exportData);
     $('file-import').addEventListener('change', function () {

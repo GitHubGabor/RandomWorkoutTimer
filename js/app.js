@@ -132,7 +132,7 @@
   }
 
   // ---------- sessions ----------
-  /** entries = exercises to run; opts = { title, color, trainingName, transitionSec } */
+  /** entries = exercises to run; opts = { title, color, trainingName } */
   function startSession(entries, opts) {
     const go = function () {
       RWT.workoutView.load(entries, opts);
@@ -179,6 +179,13 @@
     RWT.audioManager.setVolume(s.sounds.volume);
     RWT.audioManager.installAutoUnlock();
     initLangPicker();
+    // No voice for the app language: say so once instead of reading with a foreign voice.
+    let voiceWarned = false;
+    RWT.voiceManager.onMissing(function () {
+      if (voiceWarned) return;
+      voiceWarned = true;
+      toast(t('t.voiceMissing', { lang: RWT.i18n.langName() }));
+    });
 
     $('btn-theme').addEventListener('click', function () {
       setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');

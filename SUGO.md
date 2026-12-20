@@ -19,42 +19,46 @@
 
 1. Kattints a **+ Új edzés** csempére.
 2. Adj neki nevet, és válassz **csempeszínt**.
-3. *Szünet a következő gyakorlat előtt*: ennyi másodperc szünet van két gyakorlat között (0 = nincs szünet).
-4. *Utána következik*: ha kiválasztasz egy másik edzést, az ez után automatikusan elindul (**edzések összefűzése**). Így például „Bemelegítés → Láb nap → Nyújtás” egy menetben lefut.
+3. *Utána következik*: ha kiválasztasz egy másik edzést, az ez után automatikusan elindul (**edzések összefűzése**). Így például „Bemelegítés → Láb nap → Nyújtás” egy menetben lefut.
 
 ## 2. Gyakorlat hozzáadása
 
-Kattints a **+ Új gyakorlat** gombra, majd töltsd ki a mezőket:
+A lista alatt három gomb van:
+
+- **+ Új gyakorlat**: üres gyakorlat (a ⚙ Beállításokban megadott alapbeállításokkal).
+- **+ Meglévő gyakorlat hozzáadása…**: legördülő lista az összes edzés gyakorlataiból. A kiválasztott gyakorlat **másolatként** kerül az edzés végére.
+- **💾 Edzésterv mentése**: ment, és összecsukja a szerkesztőt.
+
+A gyakorlat mezői:
 
 | Szekció | Mire való |
 |---|---|
-| **Gyakorlat** | A név (ezt mondja be a hang), a csempe színe és a leírás. |
-| **Felkészülés** | KÉSZÜLJ fázis egyszer, a gyakorlat elején. Ha bepipálod a *leírás felolvasását*, a fázis addig tart, amíg a hang befejezi. |
-| **Munkaidő, sorozatok, ismétlések** | Egy ismétlés munkaideje, a sorozatok száma és az ismétlések száma sorozatonként. |
-| **Munkaidő véletlen növelése** | Minden ismétlés munkaidejéhez véletlen másodperc adódik. Ez a **tartáshoz** való, például csípő a levegőben 3 mp + véletlen 3–7 mp, vagyis összesen 6–10 mp. |
-| **Véletlen pihenők** | Pihenő minden ismétlés **előtt** és/vagy **után**, **csak az ismétlések között**, vagy **a sorozatok között**. Mindegyiknek saját min.–max. értéke van, és egyszerre több is bekapcsolható. |
-| **Hang** | Bemondja-e a gyakorlat nevét minden ismétlésnél. |
+| **Gyakorlat** | A név, a csempe színe és a leírás. |
+| **Időzítés** | Munkaidő, sorozatok, ismétlés sorozatonként. **Felkészülési idő**: fix szünet a gyakorlat előtt (az első előtt is), közben a hang bemondja a gyakorlat nevét. **Pihenő a sorozatok között**: fix idő minden sorozat után, kivéve az utolsót. |
+| **Véletlen időzítők** | Kettő van, mindkettő be/ki kapcsolható saját min.–max. értékkel. **Véletlen munkaidő**: minden ismétlés munkaidejéhez véletlen extra másodperc adódik (pl. tartás). **Véletlen pihenő**: csak egy sorozaton belül, két ismétlés között. |
+| **Hang** | A gyakorlat nevének felolvasása: *egyszer, az 1. sorozat elején* és/vagy *minden sorozat elején*. A leírás felolvasása a felkészülés alatt. |
 | **Metronóm** | Ütemet ad a munka alatt (BPM). |
-| **Zene és videó** | Zene a saját eszközödről (zene vagy hangjegyzet), hangfelvétel az appban, link (MP3 vagy Spotify), illetve videó (YouTube, Vimeo vagy MP4). |
+| **Zene és videó** | Zene (saját fájl, hangfelvétel vagy link). **Videó**: YouTube/Vimeo link, vagy saját videófájl a telefonról/gépről (offline is megy). |
 
-A változások **automatikusan mentődnek**. A **💾 Edzésterv mentése** gomb ment, és összecsukja a szerkesztőt.
+A változások **automatikusan mentődnek**.
 
-A csempéken lévő gombok:
+A gyakorlat csempéjén:
 
-- **▲▼** sorrend módosítása
-- **▶** csak ez a gyakorlat indul el
+- **⠿** fogd meg és húzd: így rendezed át a sorrendet (telefonon is). Billentyűzettel: fókusz a ⠿-n, majd ↑ / ↓.
+- **▶** csak ez a gyakorlat indul el.
+- **🗑** törlés („Biztosan törlöd?” kérdés után).
 
-## Mi a különbség a pihenők között?
-
-Egy ismétlés sorrendje:
+## Hogyan épül fel egy gyakorlat?
 
 ```
-FIGYELEM (előtte) → MUNKA (+ véletlen extra) → PIHENŐ (utána) → PIHENŐ (ismétlések között) → SOROZAT PIHENŐ (sorozat végén)
+FELKÉSZÜLÉS (fix, név bemondása)
+→ MUNKA (+ véletlen munkaidő) → PIHENŐ (véletlen) → MUNKA … → MUNKA (sorozat utolsó ismétlése)
+→ SOROZAT PIHENŐ (fix)
+→ következő sorozat …
 ```
 
-- A **pihenők nem a munkaidőhöz adódnak**, hanem külön fázisok.
-- A munkát csak a **Munkaidő véletlen növelése** hosszabbítja meg.
-- A **Felkészülés** csak egyszer van, a gyakorlat elején. Két sorozat közé a **Sorozat pihenő** kell.
+- A **véletlen pihenő** csak két ismétlés között van: az első előtt, az utolsó után nincs, és a sorozat pihenőhöz sem adódik hozzá.
+- A **sorozat pihenő** mindig fix, nincs benne véletlen rész.
 
 ## 3. Edzés futtatása
 
@@ -63,26 +67,26 @@ FIGYELEM (előtte) → MUNKA (+ véletlen extra) → PIHENŐ (utána) → PIHEN�
 
 | Szín | Fázis |
 |---|---|
-| Türkiz | KÉSZÜLJ |
-| Sárga | FIGYELEM |
+| Türkiz | KÉSZÜLJ (felkészülés a gyakorlat előtt) |
 | Piros | MUNKA |
 | Kék | PIHENŐ |
 | Sötétkék | SOROZAT PIHENŐ |
-| Lila | KÖVETKEZŐ GYAKORLAT |
 | Zöld | VÉGE |
 
 3. A gombok:
    - **SZÜNET / FOLYTATÁS**: a hátralévő idő pontosan megmarad.
-   - **PIHENŐ ÁTUGRÁSA**: átugorja a várakozást. A munkát nem lehet átugrani.
+   - **Következő: …**: a gomb felirata mutatja, mi jön (pl. „Következő: Pihenő” vagy „Következő: Hóangyal gyakorlat”). Minden nyomás egy lépést ugrik előre: ismétlés, pihenő vagy gyakorlat. Az átugrott ismétlés elvégzettnek számít, a haladás ehhez igazodik.
    - **ÚJRAINDÍTÁS**: elölről kezdi.
    - **STOP**: megerősítés után leáll.
-4. Számítógépen: **Szóköz** = szünet / folytatás, **S** = pihenő átugrása.
-5. A végén összesítő jelenik meg, és az edzés bekerül az **Előzmények** közé.
+4. Számítógépen: **Szóköz** = szünet / folytatás, **N** = következő lépés.
+5. Ha a gyakorlathoz van videó, az a név alatt fut, **némítva**, így alatta szólhat a saját zenéd (ritmus, jóga stb.). A **🔇 / 🔊** gombbal kapcsolod a videó hangját. Az app hangja és sípszavai a videó fölött is szólnak. Szünetnél a videó is megáll.
+6. A végén összesítő jelenik meg, és az edzés bekerül az **Előzmények** közé.
 
 ## Beállítások ⚙
 
 - **Téma:** világos, sötét, vagy olyan, mint az eszközöd.
-- **Hang:** a hang és a beszéd sebessége. Mindig a kiválasztott nyelven beszél.
+- **Hang:** a hang és a beszéd sebessége. Mindig a kiválasztott nyelven beszél (magyarul csak magyar hanggal). Ha nincs telepítve magyar hang, az app néma marad, és megmutatja, hogyan adhatsz hozzá.
+- **Új gyakorlat alapbeállításai:** metronóm, véletlen munkaidő és véletlen pihenő be/ki minden új gyakorlatnál.
 - **Hangjelzések:** 13 hang (csengő, gong, dob, kürt, síp, bokszcsengő, berregő, triangulum, fadob …) ezekre: munka kezdete, pihenő kezdete, edzés vége. Itt állítható a hangerő, a 3-2-1 sípszó és a rezgés is.
 - **Adatok:** JSON export és import (másik eszközre költözéshez), illetve minden adat törlése.
 
@@ -96,5 +100,9 @@ Ehhez az appnak egy **https** címen kell lennie, például GitHub Pages-en vagy
 ## Tippek
 
 - Ha nem hallasz hangot telefonon, koppints egyszer bárhova az oldalon, és ellenőrizd a hangerőt.
-- Ha a hang nem magyarul beszél, adj hozzá magyar hangot a telefonon. iPhone: Beállítások → Kisegítő lehetőségek → Beszélt tartalom → Hangok.
+- Ha nincs magyar felolvasó hang, add hozzá, majd indítsd újra a böngészőt:
+  - **Windows:** Gépház → Idő és nyelv → Beszéd → Hangok hozzáadása → Magyar.
+  - **Android:** Beállítások → Szövegfelolvasó (TTS) kimenet → Google beszédszolgáltatások → Hangadatok telepítése → Magyar.
+  - **iPhone:** Beállítások → Kisegítő lehetőségek → Beszélt tartalom → Hangok → Magyar.
+- Első telepítéskor az app a saját edzéstervedet tölti be (A nap, B nap stb.). Ha már vannak mentett adataid, azok megmaradnak.
 - Az adatok csak azon az eszközön vannak, ahol létrehoztad őket. Másik eszközre exporttal vagy importtal viheted át.

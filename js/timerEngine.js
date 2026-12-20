@@ -9,12 +9,14 @@
  *  - Only one tick loop can exist (the old handle is always cleared first).
  *  - A PREPARE phase with waitForVoice may "hold" past its deadline until the
  *    hooks.holdPhase(phase) callback says the voice has finished.
+ *  - skip() jumps one step forward (work, rest or exercise); a skipped
+ *    repetition counts as done, so the progress moves with it.
  *  - The engine knows nothing about the DOM; the UI listens through hooks.
  */
 (function (RWT) {
   'use strict';
 
-  const WAITING = { before: true, after: true, between: true, setRest: true, next: true, prepare: true };
+  const WAITING = { rest: true, setRest: true, prepare: true };
   const TICK_MS = 100;
   const MAX_HOLD_MS = 10 * 60 * 1000; // a PREPARE phase waits for the voice at most this long
 
@@ -49,10 +51,9 @@
     opts = opts || {};
     this.entries = entries.map(function (w) { return JSON.parse(JSON.stringify(w)); }); // snapshot
     this.title = opts.title || '';
-    this.transitionSec = opts.transitionSec || 0;
     this.rate = opts.rate || 1;
     this.holding = false;
-    this.sequence = RWT.intervalManager.createSequence(this.entries, { transitionSec: this.transitionSec, rng: this.rng });
+    this.sequence = RWT.intervalManager.createSequence(this.entries, { rng: this.rng });
     this.phase = null;
     this.deadline = 0;
     this.remainingMs = 0;
@@ -87,7 +88,6 @@
         this._complete();
         return;
       }
-      if (p.type === 'next') this._emit('onEntryChange', p);
       if (p.duration <= 0 && !p.waitForVoice) {
         if (p.type === 'work') this.completedReps[p.entryIndex]++;
         continue; // zero-length waits are skipped instantly
@@ -163,11 +163,17 @@
     return true;
   };
 
-  /** Skip the current waiting interval (not allowed during WORK). */
+  /** The phase that comes after the current one (null = the end). */
+  TimerEngine.prototype.upcoming = function () {
+    return this.sequence ? this.sequence.peek() : null;
+  };
+
+  /** Jump to the next step (work, rest or the next exercise). */
   TimerEngine.prototype.skip = function () {
-    if (!this.isActive() || !TimerEngine.isWaiting(this.phase)) return false;
+    if (!this.isActive() || !this.phase) return false;
     const t = this.now();
     const wasPaused = this.status === 'paused';
+    this._finishPhase(); // a skipped repetition counts as done
     this._advance(t, t);
     if (wasPaused && this.phase && this.status === 'paused') {
       this.remainingMs = this.phase.duration * 1000;
@@ -216,7 +222,7 @@
     const p = this.phase;
     const remMs = this.phaseRemainingMs();
     let rest = { min: 0, max: 0 };
-    if (p) rest = RWT.intervalManager.remainingAfter(this.entries, p, this.transitionSec, this.rate);
+    if (p) rest = RWT.intervalManager.remainingAfter(this.entries, p, this.rate);
     const done = this.completedReps.reduce(function (a, b) { return a + b; }, 0);
     const total = this.entries.reduce(function (a, w) { return a + RWT.statistics.totalReps(w); }, 0);
     return {
@@ -259,7 +265,7 @@
       completedReps: totalDone,
       totalReps: totalReps,
       completedExercises: entries.filter(function (e) { return e.totalReps > 0 && e.completedReps === e.totalReps; }).length,
-      estimate: RWT.statistics.estimatePlan(this.entries, this.transitionSec, this.rate),
+      estimate: RWT.statistics.estimatePlan(this.entries, this.rate),
     };
   };
 

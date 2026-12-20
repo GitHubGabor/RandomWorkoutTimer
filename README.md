@@ -2,7 +2,7 @@
 
 A Hungarian user guide is in **SUGO.md**.
 
-A workout timer with random rest intervals, built with plain HTML5, CSS3 and vanilla JavaScript (ES6+). It has no frameworks and no build step, and it works offline once installed. It runs on iPhone, Android and desktop.
+A workout timer with random work time and random rests, built with plain HTML5, CSS3 and vanilla JavaScript (ES6+). It has no frameworks and no build step, and it works offline once installed. It runs on iPhone, Android and desktop.
 
 ## Words used in the app
 
@@ -13,7 +13,7 @@ A workout timer with random rest intervals, built with plain HTML5, CSS3 and van
 | One block of repetitions | Set | Sorozat | Satz |
 | One movement done once | Repetition | Ismétlés | Wiederholung |
 
-Phases: **PREPARE** (teal), **GET READY** (amber), **WORK** (red), **REST** (blue), **NEXT EXERCISE** (violet), **COMPLETED** (green).
+Phases: **PREPARE** (teal), **WORK** (red), **REST** (blue), **SET BREAK** (dark cyan), **COMPLETED** (green).
 
 ## Run it
 
@@ -40,7 +40,7 @@ Phones only install web apps from an **https** address, so put the folder on a f
 
 After the first visit the app works without internet. `sw.js` caches all its files. Audio files you add from your phone are stored on the phone in IndexedDB.
 
-**Updating:** when you change any file, raise `VERSION` in `sw.js` (for example `rwt-v2.0.1`). Phones then download the new version on their next visit.
+**Updating:** when you change any file, raise `VERSION` in `sw.js` (for example `rwt-v3.0.1`). Phones then download the new version on their next visit.
 
 ## Folder structure
 
@@ -53,18 +53,19 @@ RandomWorkout/
 ├── assets/icons/         App icons (SVG + PNG for Android and iPhone)
 ├── js/
 │   ├── i18n.js           All texts in English, Hungarian and German
-│   ├── storage.js        Data model (version 2), LocalStorage, export/import, validation, migrations
+│   ├── defaultPlan.js    The training plan a brand-new install starts with
+│   ├── storage.js        Data model (version 3), LocalStorage, export/import, validation, migrations
 │   ├── statistics.js     Duration estimates, time formatting, history
 │   ├── intervalManager.js Random numbers and the ordered list of phases
 │   ├── timerEngine.js    Deadline-based timer: start / pause / resume / skip / stop, no drift
 │   ├── audioManager.js   10 generated sounds, metronome, audio/video/Spotify players
 │   ├── voiceManager.js   Speech in the chosen language; tells the timer when reading ends
-│   ├── mediaStore.js     Audio files and recordings in IndexedDB
+│   ├── mediaStore.js     Audio files, recordings and videos in IndexedDB
 │   ├── workoutManager.js Trainings and exercises: create, edit, copy, delete, reorder, validate, autosave
 │   ├── navigation.js     Switches between #plan and #workout
 │   ├── planningView.js   Planning screen: training tiles, exercise list, editor, recording, history
-│   ├── workoutView.js    Workout screen: big timer, sounds, voice, music, summary
-│   ├── settingsView.js   Settings dialog: theme, voice, sounds, install, data
+│   ├── workoutView.js    Workout screen: big timer, Next button, sounds, voice, music, video, summary
+│   ├── settingsView.js   Settings dialog: theme, voice, new-exercise defaults, sounds, install, data
 │   └── app.js            Start-up, theme, language picker, dialogs, offline registration
 └── tests/core.test.js    Automated tests of the timer logic (Node.js)
 ```
@@ -76,28 +77,29 @@ Every file adds itself to one global object, `window.RWT`, and `app.js` starts e
 For each exercise:
 
 ```
-[NEXT EXERCISE pause]  (training setting, from the 2nd exercise on, default 0 = off)
-[PREPARE]              (set time; if "read the description" is ticked, it waits until the voice finishes)
+[PREPARE]  fixed pause before the exercise (also the first); the name is spoken.
+           If "read the description" is ticked, it waits until the voice finishes.
 then for every repetition:
-[GET READY] → WORK (+ random extra) → [REST after] → [REST between, not after the last repetition]
-→ [SET BREAK, after the last repetition of each set except the last set]
+WORK (+ random work time) → [random REST, only between two repetitions inside a set]
+→ [SET BREAK, fixed, after the last repetition of each set except the last set]
 ```
 
-- **Random extra work time** (for holds): work = work time + a random min–max seconds, drawn again for every repetition.
+- **Random work time** (for holds): work = work time + a random min–max seconds, drawn again for every repetition.
+- **Random rest**: never before the first or after the last repetition of a set, and never added to the set break.
 - **Chaining trainings:** "Then continue with" on a training starts the chosen training right after it (A → B → C). Loops are stopped automatically.
-
-- Each random rest picks one whole number between its min and max (both included) when it begins.
+- Each random value is a whole number between its min and max (both included).
 - Every phase has a **deadline** (an end time). The next phase starts from that deadline, so the timer never drifts.
 - **Pause** keeps the exact remaining time. **Resume** continues it and never picks a new random value.
-- **Skip** works only on waiting phases (PREPARE, GET READY, REST, NEXT EXERCISE).
+- **Next: …** jumps one step forward (work, rest or exercise). Its label shows what comes next. A skipped repetition counts as done.
+- **First install:** `js/defaultPlan.js` is loaded only when the browser has no saved data. Saved data is never replaced. Older data (version 1 and 2) is migrated: the old "between repetitions" rest becomes the random rest, an enabled "between sets" rest becomes the fixed set break (its min), and the training's "pause before the next exercise" is added to each later exercise's preparation time.
 
 ### Estimated duration
 
 ```
 N = sets × repetitions        W = work time in seconds (+ extra min / max)
-Before: N rests   After: N rests   Between: max(N − 1, 0) rests   Set break: sets − 1
-min = N×(W + extra min) + preparation + Σ(count × min)
-max = N×(W + extra max) + preparation + Σ(count × max)
+Random rests: sets × (repetitions − 1)        Set breaks: sets − 1
+min = preparation + N×(W + extra min) + rests × rest min + set breaks × set break
+max = preparation + N×(W + extra max) + rests × rest max + set breaks × set break
 ```
 
 When the description is read aloud, the preparation time is estimated from the text length and the speech rate.
@@ -106,7 +108,8 @@ When the description is read aloud, the preparation time is estimated from the t
 
 - **Sounds** are generated by the browser, so there are no sound files and they work offline. The 13 sounds are beep, bell, boxing bell, gong, drum, horn, whistle, chime, clap, air horn, buzzer, triangle and wood block. Choose them in Settings for *work starts*, *rest starts* and *training finished*. The 3-2-1 beeps and vibration (Android only) can be turned on or off there too.
 - **Mobile:** sound is unlocked on the first tap. On iPhone with iOS 17 or later, sounds also play when the silent switch is on. The screen stays on during a training.
-- **Voice:** the app uses voices installed on the device, in the language picked in the top bar. On iPhone you can add more voices under Settings → Accessibility → Spoken Content → Voices.
+- **Voice:** the app uses a voice of the language picked in the top bar (hu-HU for Hungarian), in Chrome, Edge, Firefox and Safari. If the device has none, it stays silent instead of reading with a foreign voice, and shows how to add one: Windows: Settings → Time & language → Speech → Add voices. Android: Text-to-speech settings → Google speech services → Install voice data. iPhone: Settings → Accessibility → Spoken Content → Voices.
+- **Video:** each exercise can have a YouTube/Vimeo link or a video file from the device (stored in IndexedDB, works offline). On the workout screen it plays muted by default, so your own music can play underneath; the 🔇/🔊 button turns its sound on. Beeps and voice play over it.
 - **Music:** each exercise can use a file from your device (music, voice memos, recordings), a recording made in the app, or a link (MP3… or Spotify). Spotify plays in its own player, needs internet and a Spotify login for full tracks, and the timer can't control it.
 
 ## Data

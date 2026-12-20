@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Random Workout Timer</title>
-  <meta name="claude:search" content="A workout interval timer with random rest periods. Plan trainings made of exercises with sets, repetitions, work time and random rests, then run them in a large timer with voice announcements, sounds and a metronome. Works in English, Hungarian and German, in light or dark mode. Similar to a HIIT or Tabata timer.">
+  <meta name="claude:search" content="A workout interval timer with random work time and random rests. Plan trainings made of exercises with sets, repetitions, work time, rests and videos, then run them in a large timer with voice announcements, sounds and a metronome. Works in English, Hungarian and German, in light or dark mode. Similar to a HIIT or Tabata timer.">
   <meta name="description" content="Workout timer with random rest intervals, voice announcements and offline support.">
   <meta name="theme-color" content="#111827">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -76,11 +76,6 @@
               <span class="label" data-i18n="tr.color">Tile colour</span>
               <div id="tr-colors" class="swatches" role="radiogroup"></div>
             </div>
-            <div class="field field-narrow">
-              <label for="tr-transition" data-i18n="tr.transition">Pause before the next exercise (s)</label>
-              <input id="tr-transition" type="number" inputmode="numeric" min="0" max="600" step="1">
-              <p class="field-error" id="tr-transition-error"></p>
-            </div>
             <div class="field field-chain">
               <label for="tr-next" data-i18n="tr.next">Then continue with</label>
               <select id="tr-next"></select>
@@ -105,6 +100,7 @@
             <ol id="exercise-list" class="exercise-list"></ol>
             <p id="list-empty" class="empty" data-i18n="tr.noExercises" hidden></p>
             <button type="button" class="btn btn-block" id="btn-new-exercise" data-i18n="tr.newExercise">+ New exercise</button>
+            <select id="add-existing" class="btn btn-block add-existing" data-i18n-title="tr.addExisting"></select>
             <button type="button" class="btn btn-primary btn-block" id="btn-save-plan" data-i18n="tr.save">💾 Save training plan</button>
           </aside>
 
@@ -143,18 +139,7 @@
               </fieldset>
 
               <fieldset class="group">
-                <legend data-i18n="g.prepare">Preparation</legend>
-                <div class="field field-narrow">
-                  <label for="f-prep" data-i18n="f.prepSec">Preparation time (s)</label>
-                  <input id="f-prep" type="number" inputmode="numeric" min="0" max="600" step="1" data-field="prepSec" data-type="int" data-min="0" data-max="600">
-                  <p class="field-error" data-error-for="prepSec"></p>
-                </div>
-                <p class="hint" data-i18n="f.prepHint"></p>
-                <label class="check"><input type="checkbox" id="f-read" data-field="voice.readDescription" data-type="bool"> <span data-i18n="f.readDesc"></span></label>
-              </fieldset>
-
-              <fieldset class="group">
-                <legend data-i18n="g.time">Work time, sets &amp; repetitions</legend>
+                <legend data-i18n="g.time">Timing</legend>
                 <div class="row-3">
                   <div class="field">
                     <label for="f-workValue" data-i18n="f.work">Work time</label>
@@ -179,18 +164,35 @@
                     <p class="field-error" data-error-for="reps"></p>
                   </div>
                 </div>
-                <div id="work-extra-rows" class="interval-rows gap-top"></div>
+                <div class="row-2">
+                  <div class="field">
+                    <label for="f-prep" data-i18n="f.prepSec">Preparation time (s)</label>
+                    <input id="f-prep" type="number" inputmode="numeric" min="0" max="600" step="1" data-field="prepSec" data-type="int" data-min="0" data-max="600">
+                    <p class="field-error" data-error-for="prepSec"></p>
+                    <p class="hint" data-i18n="f.prepHint"></p>
+                  </div>
+                  <div class="field">
+                    <label for="f-setrest" data-i18n="f.setRest">Rest between sets (s)</label>
+                    <input id="f-setrest" type="number" inputmode="numeric" min="0" max="3600" step="1" data-field="setRestSec" data-type="int" data-min="0" data-max="3600">
+                    <p class="field-error" data-error-for="setRestSec"></p>
+                    <p class="hint" id="f-setrest-count" data-i18n="f.setRestHint"></p>
+                  </div>
+                </div>
               </fieldset>
 
               <fieldset class="group">
-                <legend><span data-i18n="g.intervals">Random rest intervals</span> <span class="hint-inline" data-i18n="g.intervalsHint"></span></legend>
-                <div id="interval-rows" class="interval-rows"></div>
+                <legend><span data-i18n="g.random">Random timers</span> <span class="hint-inline" data-i18n="g.randomHint"></span></legend>
+                <div id="range-rows" class="interval-rows"></div>
               </fieldset>
 
               <fieldset class="group">
                 <legend data-i18n="g.voice">Voice</legend>
                 <p id="voice-unsupported" class="hint" data-i18n="voice.unsupported" hidden></p>
-                <label class="check"><input type="checkbox" id="f-announce" data-field="voice.announce" data-type="bool"> <span data-i18n="f.announce"></span></label>
+                <p id="ed-voice-missing" class="hint warn" hidden></p>
+                <span class="label" data-i18n="f.nameRead">Read the exercise name aloud</span>
+                <label class="check"><input type="checkbox" id="f-name-first" data-field="voice.nameFirstSet" data-type="bool"> <span data-i18n="f.nameFirst"></span></label>
+                <label class="check"><input type="checkbox" id="f-name-every" data-field="voice.nameEverySet" data-type="bool"> <span data-i18n="f.nameEvery"></span></label>
+                <label class="check"><input type="checkbox" id="f-read" data-field="voice.readDescription" data-type="bool"> <span data-i18n="f.readDesc"></span></label>
                 <div class="btn-row gap-top">
                   <button type="button" class="btn btn-small" id="btn-voice-test" data-i18n="btn.testVoice">Test voice</button>
                   <span class="hint" data-i18n="voice.settingsHint"></span>
@@ -238,11 +240,25 @@
                 </div>
                 <label class="check" id="audio-during-row"><input type="checkbox" id="f-audio-during" data-field="media.audioDuringWorkout" data-type="bool"> <span data-i18n="f.audioDuring"></span></label>
 
-                <div class="field gap-top">
-                  <label for="f-video"><span data-i18n="f.video">Video link</span> <span class="hint-inline" data-i18n="f.videoHint"></span></label>
-                  <input id="f-video" type="url" inputmode="url" data-field="media.videoUrl" data-type="text" data-i18n-ph="f.videoPh" autocomplete="off">
-                  <div id="video-preview" class="media-preview"></div>
+                <span class="label gap-top" data-i18n="f.videoSource">Video</span>
+                <div class="seg" role="radiogroup">
+                  <label><input type="radio" name="videoSource" value="none" data-field="media.videoSource" data-type="text"><span data-i18n="src.none">None</span></label>
+                  <label><input type="radio" name="videoSource" value="file" data-field="media.videoSource" data-type="text"><span data-i18n="src.file">From my device</span></label>
+                  <label><input type="radio" name="videoSource" value="url" data-field="media.videoSource" data-type="text"><span data-i18n="src.url">Link</span></label>
                 </div>
+                <div id="vsrc-file" class="src-box">
+                  <p class="hint" data-i18n="f.videoFileHint"></p>
+                  <label class="btn btn-small file-btn"><span data-i18n="btn.chooseVideo">Choose video file</span><input type="file" id="f-video-file" accept="video/*,.mp4,.webm,.mov,.m4v,.ogv"></label>
+                  <div id="video-file-current" class="file-current"></div>
+                </div>
+                <div id="vsrc-url" class="src-box">
+                  <div class="field">
+                    <label for="f-video"><span data-i18n="f.video">Video link</span> <span class="hint-inline" data-i18n="f.videoHint"></span></label>
+                    <input id="f-video" type="url" inputmode="url" data-field="media.videoUrl" data-type="text" data-i18n-ph="f.videoPh" autocomplete="off">
+                    <div id="video-preview" class="media-preview"></div>
+                  </div>
+                </div>
+                <p class="hint" id="video-workout-hint" data-i18n="f.videoWorkout"></p>
               </fieldset>
 
               <p class="hint" data-i18n="ex.saved">Changes are saved automatically.</p>
@@ -275,8 +291,13 @@
         <div class="wo-top">
           <p class="wo-entry"><span id="wo-training-dot" class="dot"></span><span id="wo-training"></span><span id="wo-entry"></span></p>
           <h1 id="wo-title" class="wo-title"><span id="wo-ex-dot" class="dot dot-big"></span><span id="wo-exercise"></span></h1>
+          <div id="wo-video-wrap" class="wo-video" hidden>
+            <div id="wo-video" class="wo-video-box"></div>
+            <button type="button" class="btn btn-small" id="wo-video-sound" aria-pressed="false"></button>
+          </div>
+          <p id="wo-voice-missing" class="hint warn wo-warn" hidden></p>
           <details id="wo-desc-wrap" class="wo-desc">
-            <summary data-i18n="wo.desc">Description &amp; video</summary>
+            <summary data-i18n="wo.desc">Description</summary>
             <div id="wo-desc"></div>
           </details>
         </div>
@@ -304,7 +325,7 @@
           <button type="button" class="ctl ctl-start" id="c-start" data-i18n="c.start">START</button>
           <button type="button" class="ctl ctl-pause" id="c-pause" data-i18n="c.pause">PAUSE</button>
           <button type="button" class="ctl ctl-start" id="c-resume" data-i18n="c.resume">RESUME</button>
-          <button type="button" class="ctl" id="c-skip" data-i18n="c.skip">SKIP WAIT</button>
+          <button type="button" class="ctl ctl-next" id="c-skip">NEXT</button>
           <button type="button" class="ctl" id="c-restart" data-i18n="c.restart">RESTART</button>
           <button type="button" class="ctl ctl-stop" id="c-stop" data-i18n="c.stop">STOP</button>
         </div>
@@ -363,7 +384,7 @@
           <div class="field">
             <label for="s-voice" data-i18n="s.voiceSel">Voice</label>
             <select id="s-voice"></select>
-            <p id="s-voice-note" class="hint" hidden></p>
+            <p id="s-voice-note" class="hint warn" hidden></p>
           </div>
           <div class="field">
             <label for="s-rate"><span data-i18n="s.rate">Speech rate</span>: <output id="s-rate-out">1.0</output>×</label>
@@ -371,6 +392,14 @@
           </div>
         </div>
         <button type="button" class="btn btn-small gap-top" id="s-voice-test" data-i18n="btn.testVoice">Test voice</button>
+      </fieldset>
+
+      <fieldset class="group">
+        <legend data-i18n="s.template">New exercise defaults</legend>
+        <p class="hint" data-i18n="s.templateHint"></p>
+        <label class="check"><input type="checkbox" id="s-tpl-metronome" data-tpl="metronome"> <span data-i18n="s.tplMetro"></span></label>
+        <label class="check"><input type="checkbox" id="s-tpl-workExtra" data-tpl="workExtra"> <span data-i18n="s.tplWorkExtra"></span></label>
+        <label class="check"><input type="checkbox" id="s-tpl-repRest" data-tpl="repRest"> <span data-i18n="s.tplRepRest"></span></label>
       </fieldset>
 
       <fieldset class="group">
@@ -421,6 +450,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="js/i18n.js"></script>
+  <script src="js/defaultPlan.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/statistics.js"></script>
   <script src="js/intervalManager.js"></script>

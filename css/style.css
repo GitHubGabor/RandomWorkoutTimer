@@ -189,10 +189,11 @@ main {
 .bar-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
 .save-status { font-size: .85rem; color: var(--c-done); }
 .training-tiles {
-  list-style: none; margin: 0 0 16px; padding: 2px 2px 8px; display: flex; gap: 10px;
+  /* room for the selected tile's outline (3px + 3px offset) so it is never clipped */
+  list-style: none; margin: 0 0 16px; padding: 8px 8px 12px; display: flex; gap: 10px;
   overflow-x: auto; scroll-snap-type: x proximity;
 }
-.training-tiles li { flex: none; scroll-snap-align: start; }
+.training-tiles li { flex: none; scroll-snap-align: start; scroll-margin: 8px; }
 .tr-tile {
   --c: #64748b;
   display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 2px;
@@ -235,7 +236,21 @@ main {
 .wcard-name { font-weight: 700; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .wcard-meta { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .wcard-actions { display: flex; align-items: center; gap: 4px; padding-right: 8px; }
-.wcard-actions .icon-btn { width: 36px; height: 36px; }
+.wcard-actions .icon-btn { width: 40px; height: 40px; }
+.icon-btn.icon-delete { color: var(--danger); }
+/* drag handle: big touch target, the page does not scroll while dragging from it */
+.wcard-handle {
+  flex: none; width: 34px; display: grid; place-items: center; padding: 0; margin: 0;
+  background: none; border: 0; color: var(--muted); font-size: 1.3rem; line-height: 1;
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.wcard-handle:hover, .wcard-handle:focus-visible { color: var(--text); }
+.exercise-list.is-sorting .wcard { transition: transform .15s; }
+.exercise-list .wcard.is-dragging { transition: none; position: relative; z-index: 2; box-shadow: var(--shadow), 0 8px 24px rgba(0,0,0,.25); opacity: .95; }
+.exercise-list.is-sorting .wcard-handle { cursor: grabbing; }
+.add-existing { margin-top: 8px; text-align: left; text-align-last: center; }
+#btn-save-plan { margin-top: 8px; }
+.media-file-video { width: 100%; max-width: 480px; border-radius: 10px; background: #000; display: block; margin-top: 8px; }
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
 .badge-draft { margin-left: auto; background: var(--warn-soft); color: var(--warn-text); }
 .badge-ok { background: var(--ok-soft); color: var(--ok-text); }
@@ -268,6 +283,7 @@ main {
 .hint, .hint-inline { color: var(--muted); font-size: .85rem; font-weight: 400; }
 .hint { margin: 6px 0 0; }
 .hint.ok { color: var(--c-done); font-weight: 600; }
+.hint.warn { color: var(--warn-text); background: var(--warn-soft); padding: 8px 10px; border-radius: 8px; }
 input[type="text"], input[type="url"], input[type="number"], select, textarea {
   width: 100%; min-height: 44px; padding: 8px 10px;
   font: inherit; font-size: 16px; /* 16px stops iPhone from zooming into inputs */
@@ -360,6 +376,11 @@ body[data-view="workout"] { background: var(--wo-bg); color: var(--wo-text); }
 .wo-desc { margin: 12px auto 0; max-width: 680px; text-align: left; background: var(--wo-panel); border: 1px solid var(--wo-border); border-radius: 12px; padding: 10px 14px; }
 .wo-desc summary { cursor: pointer; font-weight: 600; min-height: 28px; }
 .desc-text { white-space: pre-wrap; margin: 10px 0 0; }
+.wo-video { margin: 12px auto 0; max-width: 680px; display: grid; gap: 8px; justify-items: center; }
+.wo-video-box { width: 100%; }
+.wo-video-box .media-frame, .wo-video-el { width: 100%; max-width: 680px; aspect-ratio: 16 / 9; max-height: 34vh; object-fit: contain; border: 0; border-radius: 12px; background: #000; display: block; margin: 0 auto; }
+.wo-warn { max-width: 680px; margin: 10px auto 0; }
+.ctl-next { grid-column: span 2; padding: 6px 12px; line-height: 1.2; overflow-wrap: anywhere; }
 
 .phase-card {
   --phase: var(--c-ready);
@@ -371,11 +392,9 @@ body[data-view="workout"] { background: var(--wo-bg); color: var(--wo-text); }
   transition: background-color .3s, box-shadow .3s;
 }
 .phase-card[data-phase="prepare"] { --phase: var(--c-prepare); }
-.phase-card[data-phase="before"] { --phase: var(--c-before); }
 .phase-card[data-phase="work"] { --phase: var(--c-work); }
-.phase-card[data-phase="after"], .phase-card[data-phase="between"] { --phase: var(--c-rest); }
+.phase-card[data-phase="rest"] { --phase: var(--c-rest); }
 .phase-card[data-phase="setRest"] { --phase: var(--c-setrest); }
-.phase-card[data-phase="next"] { --phase: var(--c-next); }
 .phase-card[data-phase="completed"] { --phase: var(--c-done); }
 .phase-label { margin: 0; font-size: clamp(1.6rem, 6vw, 2.6rem); font-weight: 900; letter-spacing: 2px; line-height: 1.1; overflow-wrap: anywhere; }
 .phase-sub { margin: 4px 0 0; font-size: clamp(1rem, 3vw, 1.25rem); opacity: .95; min-height: 1.5em; overflow-wrap: anywhere; }

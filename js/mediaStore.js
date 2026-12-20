@@ -1,7 +1,7 @@
 /*
  * mediaStore.js
- * Stores audio files and voice recordings in IndexedDB (LocalStorage is too small
- * for audio). Files stay on this device only. Falls back to memory if IndexedDB
+ * Stores audio files, voice recordings and videos in IndexedDB (LocalStorage is
+ * too small for them). Files stay on this device only. Falls back to memory if IndexedDB
  * is blocked (then files are lost on refresh, but nothing crashes).
  */
 (function (RWT) {
@@ -9,7 +9,8 @@
 
   const DB_NAME = 'randomWorkoutTimer.media';
   const STORE = 'files';
-  const MAX_MB = 60;
+  const MAX_MB = 60;        // audio
+  const MAX_VIDEO_MB = 500; // video (the browser may allow less on a full phone)
   let dbPromise = null;
   const memory = new Map();
   const urls = new Map(); // id → object URL (re-used, revoked on delete)
@@ -44,9 +45,9 @@
     });
   }
 
-  /** Save a Blob/File. Resolves with its new id. */
-  function put(blob, name) {
-    if (blob.size > MAX_MB * 1024 * 1024) return Promise.reject(new Error('too-big'));
+  /** Save a Blob/File. Resolves with its new id. maxMb defaults to the audio limit. */
+  function put(blob, name, maxMb) {
+    if (blob.size > (maxMb || MAX_MB) * 1024 * 1024) return Promise.reject(new Error('too-big'));
     const rec = { id: RWT.storage.uid('au'), blob: blob, name: name || 'audio', type: blob.type || '', size: blob.size, createdAt: new Date().toISOString() };
     return tx('readwrite', function (store) {
       if (!store) { memory.set(rec.id, rec); return null; }
@@ -96,5 +97,5 @@
     return tx('readwrite', function (store) { if (store) store.clear(); return null; }).catch(function () {});
   }
 
-  RWT.mediaStore = { MAX_MB: MAX_MB, put: put, get: get, url: url, remove: remove, gc: gc, clear: clear };
+  RWT.mediaStore = { MAX_MB: MAX_MB, MAX_VIDEO_MB: MAX_VIDEO_MB, put: put, get: get, url: url, remove: remove, gc: gc, clear: clear };
 })((window.RWT = window.RWT || {}));
