@@ -1,61 +1,73 @@
 /*
  * defaultPlan.js
- * The training plan a brand-new install starts with (exported from the app,
- * data version 2; storage.js migrates it). Saved data is never replaced by it.
+ * The training plan a brand-new install starts with (data version 4).
+ * Saved data is never replaced by it.
  */
 (function (RWT) {
   'use strict';
   RWT.DEFAULT_PLAN = {
     "app": "RandomWorkoutTimer",
-    "version": 2,
+    "version": 4,
     "trainings": [
       {
         "id": "tr_mxvzt2wbmp1zy3",
         "name": "A nap",
         "color": "#22c55e",
-        "transitionSec": 5,
         "nextTrainingId": "",
         "exercises": [
           {
+            "id": "ex_mxw0krza1xachr",
+            "name": "Állérintés és hátraülés nyújtással",
+            "description": "Négykézláb helyzet, lábfejek nyújtva, karok vállszélességben.\nAz áll talajhoz közelítése, miközben a karok könyökben kifelé hajlanak.\nVisszatérés a kiinduló helyzetbe.\nA fenék leengedése a vádlikra, a fej előrehajtása, a has irányába.\nA karok a talajon maradnak, előrenyújtott helyzetben.\nVisszatérés négykézláb helyzetbe.",
+            "color": "#14b8a6",
+            "workValue": 6,
+            "workUnit": "seconds",
+            "sets": 2,
+            "reps": 10,
+            "prepSec": 15,
+            "setRestSec": 20,
+            "workExtra": {
+              "enabled": false,
+              "min": 3,
+              "max": 7
+            },
+            "repRest": {
+              "enabled": false,
+              "min": 9,
+              "max": 15
+            },
+            "media": {
+              "audioSource": "none",
+              "audioUrl": "",
+              "audioFileId": "",
+              "audioFileName": "",
+              "audioDuringWorkout": true,
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
+            }
+          },
+          {
             "id": "ex_mxvztsinvxddwo",
             "name": "Csípőemelés tenyér- és farizom-összeszorítással",
-            "description": "Hanyatt fekvés, felhúzott lábakkal, talpak a talajon.\n\nA csípő enyhe, körülbelül 5–10 cm-es megemelése.\n\nA csípőemeléssel egyidejűleg a tenyerek és a farizmok erőteljes összeszorítása.\n\nVisszatérés a kiinduló helyzetbe.",
+            "description": "Hanyatt fekvés, felhúzott lábakkal, talpak a talajon.\nA csípő enyhe, körülbelül 5–10 cm-es megemelése.\nA csípőemeléssel egyidejűleg a tenyerek és a farizmok erőteljes összeszorítása.\nVisszatérés a kiinduló helyzetbe.",
             "color": "#22c55e",
-            "workValue": 5,
+            "workValue": 6,
             "workUnit": "seconds",
             "sets": 2,
             "reps": 8,
             "prepSec": 10,
-            "intervals": {
-              "before": {
-                "enabled": false,
-                "min": 1,
-                "max": 4
-              },
-              "after": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "between": {
-                "enabled": true,
-                "min": 1,
-                "max": 3
-              },
-              "setRest": {
-                "enabled": false,
-                "min": 30,
-                "max": 60
-              }
-            },
+            "setRestSec": 20,
             "workExtra": {
               "enabled": true,
               "min": 5,
               "max": 8
             },
-            "metronome": {
+            "repRest": {
               "enabled": true,
-              "bpm": 60
+              "min": 5,
+              "max": 8
             },
             "media": {
               "audioSource": "none",
@@ -63,107 +75,32 @@
               "audioFileId": "",
               "audioFileName": "",
               "audioDuringWorkout": true,
-              "videoUrl": ""
-            },
-            "voice": {
-              "announce": true,
-              "readDescription": true
-            }
-          },
-          {
-            "id": "ex_mxw0krza1xachr",
-            "name": "Állérintés és hátraülés nyújtással",
-            "description": "Négykézláb helyzet, lábfejek nyújtva, karok vállszélességben.\n\nAz áll talajhoz közelítése, miközben a karok könyökben kifelé hajlanak.\n\nVisszatérés a kiinduló helyzetbe.\n\nA fenék leengedése a vádlikra, a fej előrehajtása, a has irányába.\n\nA karok a talajon maradnak, előrenyújtott helyzetben.\n\nVisszatérés négykézláb helyzetbe.",
-            "color": "#14b8a6",
-            "workValue": 5,
-            "workUnit": "seconds",
-            "sets": 2,
-            "reps": 10,
-            "prepSec": 10,
-            "intervals": {
-              "before": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "after": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "between": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "setRest": {
-                "enabled": false,
-                "min": 30,
-                "max": 60
-              }
-            },
-            "workExtra": {
-              "enabled": false,
-              "min": 3,
-              "max": 7
-            },
-            "metronome": {
-              "enabled": true,
-              "bpm": 60
-            },
-            "media": {
-              "audioSource": "none",
-              "audioUrl": "",
-              "audioFileId": "",
-              "audioFileName": "",
-              "audioDuringWorkout": true,
-              "videoUrl": ""
-            },
-            "voice": {
-              "announce": true,
-              "readDescription": true
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
             }
           },
           {
             "id": "ex_mxw0mpnh8tekdt",
-            "name": "Nyaknyújtás falnál",
-            "description": "Törökülésben ülés, háttal a falnak.\n\nA derék szorosan a falnak támaszkodik.\n\nA karok a falhoz simulva, fej fölé nyújtva.\n\nA nyak ellazítása, majd a fej előrehajtása, az állat a mellkas irányába közelítve.\n\nVisszatérés a kiinduló helyzetbe.",
+            "name": "Törökülésben Nyaknyújtás falnál",
+            "description": "Törökülésben ülés, háttal a falnak.\nA derék szorosan a falnak támaszkodik.\nA karok a falhoz simulva, fej fölé nyújtva.\nA nyak ellazítása, majd a fej előrehajtása, az állat a mellkas irányába közelítve.\nVisszatérés a kiinduló helyzetbe.",
             "color": "#3b82f6",
-            "workValue": 3,
+            "workValue": 2,
             "workUnit": "seconds",
             "sets": 3,
             "reps": 10,
             "prepSec": 20,
-            "intervals": {
-              "before": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "after": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "between": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "setRest": {
-                "enabled": false,
-                "min": 30,
-                "max": 60
-              }
-            },
+            "setRestSec": 15,
             "workExtra": {
               "enabled": false,
               "min": 3,
               "max": 7
             },
-            "metronome": {
-              "enabled": true,
-              "bpm": 60
+            "repRest": {
+              "enabled": false,
+              "min": 9,
+              "max": 15
             },
             "media": {
               "audioSource": "none",
@@ -171,53 +108,32 @@
               "audioFileId": "",
               "audioFileName": "",
               "audioDuringWorkout": true,
-              "videoUrl": ""
-            },
-            "voice": {
-              "announce": true,
-              "readDescription": true
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
             }
           },
           {
             "id": "ex_mxw0oozlmcmflj",
             "name": "Hóangyal gyakorlat",
-            "description": "Hanyatt fekvés a talajon.\n\nA karok és a lábak egyidejű széttárása, illetve kinyújtása.\n\nA végtagok egyidejű visszazárása.\n\nA mozdulat folyamatos, összehangolt végrehajtása.",
+            "description": "Hanyatt fekvés a talajon.\nA karok és a lábak egyidejű széttárása, illetve kinyújtása.\nA végtagok egyidejű visszazárása.\nA mozdulat folyamatos, összehangolt végrehajtása.",
             "color": "#6366f1",
             "workValue": 3,
             "workUnit": "seconds",
             "sets": 3,
             "reps": 10,
-            "prepSec": 0,
-            "intervals": {
-              "before": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "after": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "between": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "setRest": {
-                "enabled": false,
-                "min": 30,
-                "max": 60
-              }
-            },
+            "prepSec": 20,
+            "setRestSec": 10,
             "workExtra": {
               "enabled": false,
               "min": 3,
               "max": 7
             },
-            "metronome": {
+            "repRest": {
               "enabled": false,
-              "bpm": 60
+              "min": 9,
+              "max": 15
             },
             "media": {
               "audioSource": "none",
@@ -225,11 +141,43 @@
               "audioFileId": "",
               "audioFileName": "",
               "audioDuringWorkout": true,
-              "videoUrl": ""
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
+            }
+          },
+          {
+            "id": "ex_mxz8y0p9j6mn5a",
+            "name": "Hasonfekvésben felnézni",
+            "description": "Hasonfekve felnézni előre majd homlokot lerakni vissza a földre",
+            "color": "#ef4444",
+            "workValue": 3,
+            "workUnit": "seconds",
+            "sets": 3,
+            "reps": 10,
+            "prepSec": 10,
+            "setRestSec": 20,
+            "workExtra": {
+              "enabled": false,
+              "min": 3,
+              "max": 7
             },
-            "voice": {
-              "announce": true,
-              "readDescription": false
+            "repRest": {
+              "enabled": false,
+              "min": 3,
+              "max": 8
+            },
+            "media": {
+              "audioSource": "none",
+              "audioUrl": "",
+              "audioFileId": "",
+              "audioFileName": "",
+              "audioDuringWorkout": true,
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
             }
           },
           {
@@ -241,37 +189,17 @@
             "workUnit": "seconds",
             "sets": 3,
             "reps": 10,
-            "prepSec": 0,
-            "intervals": {
-              "before": {
-                "enabled": true,
-                "min": 9,
-                "max": 15
-              },
-              "after": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "between": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "setRest": {
-                "enabled": false,
-                "min": 30,
-                "max": 60
-              }
-            },
+            "prepSec": 5,
+            "setRestSec": 0,
             "workExtra": {
               "enabled": false,
               "min": 3,
               "max": 7
             },
-            "metronome": {
+            "repRest": {
               "enabled": false,
-              "bpm": 60
+              "min": 9,
+              "max": 15
             },
             "media": {
               "audioSource": "none",
@@ -279,22 +207,20 @@
               "audioFileId": "",
               "audioFileName": "",
               "audioDuringWorkout": true,
-              "videoUrl": ""
-            },
-            "voice": {
-              "announce": true,
-              "readDescription": false
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
             }
           }
         ],
         "createdAt": "2026-12-20T15:20:21.995Z",
-        "updatedAt": "2026-12-20T15:48:41.301Z"
+        "updatedAt": "2026-12-23T19:57:49.678Z"
       },
       {
         "id": "tr_mxw0r5du2j69ql",
         "name": "EXTRA – IDEGMOBILIZÁLÁS",
         "color": "#ef4444",
-        "transitionSec": 0,
         "nextTrainingId": "",
         "exercises": [
           {
@@ -306,37 +232,17 @@
             "workUnit": "seconds",
             "sets": 2,
             "reps": 10,
-            "prepSec": 0,
-            "intervals": {
-              "before": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "after": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "between": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "setRest": {
-                "enabled": false,
-                "min": 30,
-                "max": 60
-              }
-            },
+            "prepSec": 10,
+            "setRestSec": 0,
             "workExtra": {
               "enabled": false,
               "min": 3,
               "max": 7
             },
-            "metronome": {
-              "enabled": true,
-              "bpm": 60
+            "repRest": {
+              "enabled": false,
+              "min": 9,
+              "max": 15
             },
             "media": {
               "audioSource": "none",
@@ -344,64 +250,42 @@
               "audioFileId": "",
               "audioFileName": "",
               "audioDuringWorkout": true,
-              "videoUrl": ""
-            },
-            "voice": {
-              "announce": false,
-              "readDescription": false
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
             }
           }
         ],
         "createdAt": "2026-12-20T15:46:51.522Z",
-        "updatedAt": "2026-12-20T19:14:44.427Z"
+        "updatedAt": "2026-12-22T18:04:21.424Z"
       },
       {
         "id": "tr_mxw0tjgytoqtfp",
         "name": "B - nap",
         "color": "#eab308",
-        "transitionSec": 0,
         "nextTrainingId": "",
         "exercises": [
           {
             "id": "ex_mxw5xhxftfw413",
             "name": "Jobbra-balra fordulás, kar- és lábkeresztezéssel",
-            "description": "Hanyatt fekvés a talajon.\n\nJobbra fordulás közben a jobb kar és a jobb láb keresztezi a test középvonalát.\n\nA fordulás irányába eső kar kerül felülre a keresztezés során.\n\nVisszatérés hanyatt fekvő helyzetbe.\n\nA gyakorlat megismétlése balra fordulással, a bal kar és a bal láb keresztezésével.",
+            "description": "Hanyatt fekvés a talajon.\nJobbra fordulás közben a jobb kar és a jobb láb keresztezi a test középvonalát.\nA fordulás irányába eső kar kerül felülre a keresztezés során.\nVisszatérés hanyatt fekvő helyzetbe.\nA gyakorlat megismétlése balra fordulással, a bal kar és a bal láb keresztezésével.",
             "color": "#ef4444",
             "workValue": 3,
             "workUnit": "seconds",
             "sets": 2,
             "reps": 20,
             "prepSec": 10,
-            "intervals": {
-              "before": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "after": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "between": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "setRest": {
-                "enabled": false,
-                "min": 30,
-                "max": 60
-              }
-            },
+            "setRestSec": 20,
             "workExtra": {
               "enabled": false,
               "min": 5,
               "max": 7
             },
-            "metronome": {
-              "enabled": true,
-              "bpm": 60
+            "repRest": {
+              "enabled": false,
+              "min": 9,
+              "max": 15
             },
             "media": {
               "audioSource": "none",
@@ -409,53 +293,32 @@
               "audioFileId": "",
               "audioFileName": "",
               "audioDuringWorkout": true,
-              "videoUrl": ""
-            },
-            "voice": {
-              "announce": false,
-              "readDescription": false
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
             }
           },
           {
             "id": "ex_mxw5ze1lp32yja",
-            "name": "Hason fekvő kar- és lábmozgatás",
-            "description": "Hason fekvés, karok és lábak kinyújtva, homlok a talajon.\nMindkét láb térdből történő behajlítása.\nEzzel egyidejűleg a karok a földön csúszva a mellkas magasságáig  fekvőtámasz tartásba csúsznak .\nA lábak visszaengedése, közben a karok előrenyújtása a kiinduló helyzetbe.",
+            "name": "Hason fekvésben kar- és lábmozgatás",
+            "description": "Hason fekvés, karok és lábak kinyújtva, homlok a talajon.\nMindkét láb térdből történő behajlítása.\nEzzel egyidejűleg a karok a földön csúszva a mellkas magasságáig fekvőtámasz tartásba csúsznak.\nA lábak visszaengedése, közben a karok előrenyújtása a kiinduló helyzetbe.",
             "color": "#f97316",
             "workValue": 3,
             "workUnit": "seconds",
             "sets": 2,
             "reps": 10,
-            "prepSec": 0,
-            "intervals": {
-              "before": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "after": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "between": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "setRest": {
-                "enabled": false,
-                "min": 30,
-                "max": 60
-              }
-            },
+            "prepSec": 10,
+            "setRestSec": 20,
             "workExtra": {
               "enabled": false,
               "min": 3,
               "max": 7
             },
-            "metronome": {
-              "enabled": true,
-              "bpm": 60
+            "repRest": {
+              "enabled": false,
+              "min": 9,
+              "max": 15
             },
             "media": {
               "audioSource": "none",
@@ -463,11 +326,10 @@
               "audioFileId": "",
               "audioFileName": "",
               "audioDuringWorkout": true,
-              "videoUrl": ""
-            },
-            "voice": {
-              "announce": false,
-              "readDescription": false
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
             }
           },
           {
@@ -479,37 +341,17 @@
             "workUnit": "seconds",
             "sets": 3,
             "reps": 10,
-            "prepSec": 0,
-            "intervals": {
-              "before": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "after": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "between": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "setRest": {
-                "enabled": false,
-                "min": 30,
-                "max": 60
-              }
-            },
+            "prepSec": 10,
+            "setRestSec": 20,
             "workExtra": {
               "enabled": false,
               "min": 3,
               "max": 7
             },
-            "metronome": {
-              "enabled": true,
-              "bpm": 60
+            "repRest": {
+              "enabled": false,
+              "min": 9,
+              "max": 15
             },
             "media": {
               "audioSource": "none",
@@ -517,11 +359,10 @@
               "audioFileId": "",
               "audioFileName": "",
               "audioDuringWorkout": true,
-              "videoUrl": ""
-            },
-            "voice": {
-              "announce": false,
-              "readDescription": false
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
             }
           },
           {
@@ -529,41 +370,21 @@
             "name": "Jobbra-balra fordulás falnál, könyökhajlítással",
             "description": "Fal felé fordulva állás, nyitott tenyerek a falnak támasztva, karok kinyújtva.\nTekintet előre irányul.\nA fej és a tekintet jobbra fordítása, amennyire kényelmesen lehetséges.\nA kezek, könyökök és vállak közben nem mozdulnak.\nA jobbra fordított fejtartás megtartása mellett a könyökök kifelé hajlítása, a fülek közelítése a kezekhez.\nA karok ismételt kinyújtása, majd a fej visszafordítása középre.\nA gyakorlat végrehajtása a másik oldalra is.",
             "color": "#ec4899",
-            "workValue": 4,
+            "workValue": 5,
             "workUnit": "seconds",
             "sets": 2,
             "reps": 20,
-            "prepSec": 0,
-            "intervals": {
-              "before": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "after": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "between": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "setRest": {
-                "enabled": false,
-                "min": 30,
-                "max": 60
-              }
-            },
+            "prepSec": 10,
+            "setRestSec": 20,
             "workExtra": {
               "enabled": false,
               "min": 3,
               "max": 7
             },
-            "metronome": {
-              "enabled": true,
-              "bpm": 60
+            "repRest": {
+              "enabled": false,
+              "min": 9,
+              "max": 15
             },
             "media": {
               "audioSource": "none",
@@ -571,11 +392,10 @@
               "audioFileId": "",
               "audioFileName": "",
               "audioDuringWorkout": true,
-              "videoUrl": ""
-            },
-            "voice": {
-              "announce": false,
-              "readDescription": false
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
             }
           },
           {
@@ -587,37 +407,17 @@
             "workUnit": "seconds",
             "sets": 6,
             "reps": 10,
-            "prepSec": 0,
-            "intervals": {
-              "before": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "after": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "between": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "setRest": {
-                "enabled": false,
-                "min": 30,
-                "max": 60
-              }
-            },
+            "prepSec": 10,
+            "setRestSec": 0,
             "workExtra": {
               "enabled": false,
               "min": 3,
               "max": 7
             },
-            "metronome": {
+            "repRest": {
               "enabled": false,
-              "bpm": 60
+              "min": 9,
+              "max": 15
             },
             "media": {
               "audioSource": "none",
@@ -625,53 +425,32 @@
               "audioFileId": "",
               "audioFileName": "",
               "audioDuringWorkout": true,
-              "videoUrl": ""
-            },
-            "voice": {
-              "announce": false,
-              "readDescription": false
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
             }
           },
           {
             "id": "ex_mxw6d36691kk68",
             "name": "Lábfej visszanyomása",
-            "description": " lábfej visszafelé történő mozgatása, kontrollált nyomással.",
+            "description": "A lábfej visszafelé történő mozgatása, kontrollált nyomással.",
             "color": "#ef4444",
             "workValue": 3,
             "workUnit": "seconds",
             "sets": 6,
             "reps": 10,
-            "prepSec": 0,
-            "intervals": {
-              "before": {
-                "enabled": true,
-                "min": 9,
-                "max": 15
-              },
-              "after": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "between": {
-                "enabled": false,
-                "min": 9,
-                "max": 15
-              },
-              "setRest": {
-                "enabled": false,
-                "min": 30,
-                "max": 60
-              }
-            },
+            "prepSec": 10,
+            "setRestSec": 0,
             "workExtra": {
               "enabled": false,
               "min": 3,
               "max": 7
             },
-            "metronome": {
+            "repRest": {
               "enabled": false,
-              "bpm": 60
+              "min": 9,
+              "max": 15
             },
             "media": {
               "audioSource": "none",
@@ -679,36 +458,91 @@
               "audioFileId": "",
               "audioFileName": "",
               "audioDuringWorkout": true,
-              "videoUrl": ""
-            },
-            "voice": {
-              "announce": false,
-              "readDescription": false
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
             }
           }
         ],
         "createdAt": "2026-12-20T15:48:43.090Z",
-        "updatedAt": "2026-12-20T19:14:16.608Z"
+        "updatedAt": "2026-12-22T18:56:37.854Z"
       },
       {
-        "id": "tr_mxw0tvwg9cgtzu",
-        "name": "A nap + ",
-        "color": "#14b8a6",
-        "transitionSec": 0,
-        "nextTrainingId": "tr_mxw0r5du2j69ql",
-        "exercises": [],
-        "createdAt": "2026-12-20T15:48:59.200Z",
-        "updatedAt": "2026-12-20T15:49:12.715Z"
-      },
-      {
-        "id": "tr_mxw6e49jhw7vt4",
-        "name": "B nap +",
-        "color": "#ef4444",
-        "transitionSec": 0,
-        "nextTrainingId": "tr_mxw0r5du2j69ql",
-        "exercises": [],
-        "createdAt": "2026-12-20T18:24:41.239Z",
-        "updatedAt": "2026-12-20T19:14:33.363Z"
+        "id": "tr_mxzu3nfabzi23q",
+        "name": "JOBB - Reggel - A.",
+        "color": "#76afb0",
+        "nextTrainingId": "",
+        "exercises": [
+          {
+            "id": "ex_mxzu4gv8l72ghy",
+            "name": "Jobb fül Metronóm",
+            "description": "",
+            "color": "#3b82f6",
+            "workValue": 70,
+            "workUnit": "seconds",
+            "sets": 1,
+            "reps": 1,
+            "prepSec": 5,
+            "setRestSec": 5,
+            "workExtra": {
+              "enabled": false,
+              "min": 3,
+              "max": 7
+            },
+            "repRest": {
+              "enabled": false,
+              "min": 3,
+              "max": 8
+            },
+            "media": {
+              "audioSource": "none",
+              "audioUrl": "",
+              "audioFileId": "",
+              "audioFileName": "",
+              "audioDuringWorkout": true,
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
+            }
+          },
+          {
+            "id": "ex_mxzu6c1j620elh",
+            "name": "Jobb szembe - világítás 6x7",
+            "description": "",
+            "color": "#6366f1",
+            "workValue": 14,
+            "workUnit": "seconds",
+            "sets": 1,
+            "reps": 1,
+            "prepSec": 5,
+            "setRestSec": 5,
+            "workExtra": {
+              "enabled": false,
+              "min": 3,
+              "max": 7
+            },
+            "repRest": {
+              "enabled": false,
+              "min": 3,
+              "max": 8
+            },
+            "media": {
+              "audioSource": "none",
+              "audioUrl": "",
+              "audioFileId": "",
+              "audioFileName": "",
+              "audioDuringWorkout": true,
+              "videoSource": "none",
+              "videoUrl": "",
+              "videoFileId": "",
+              "videoFileName": ""
+            }
+          }
+        ],
+        "createdAt": "2026-12-23T07:51:42.166Z",
+        "updatedAt": "2026-12-23T07:58:17.670Z"
       }
     ],
     "settings": {
@@ -716,7 +550,12 @@
       "lang": "hu",
       "voice": {
         "uri": "",
-        "rate": 1.2
+        "rate": 1.9,
+        "nameFirstSet": true,
+        "nameEverySet": true,
+        "readDescription": true,
+        "announceRest": true,
+        "announceNext": true
       },
       "sounds": {
         "work": "whistle",
@@ -725,7 +564,17 @@
         "volume": 0.9
       },
       "countdownBeeps": true,
-      "vibrate": true
+      "vibrate": true,
+      "template": {
+        "workExtra": false,
+        "repRest": false
+      },
+      "sound": true,
+      "metronome": {
+        "enabled": true,
+        "bpm": 60,
+        "accent": 4
+      }
     }
   };
 })((window.RWT = window.RWT || {}));

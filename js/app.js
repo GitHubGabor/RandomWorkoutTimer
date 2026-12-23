@@ -131,8 +131,15 @@
     RWT.voiceManager.speak(text, { lang: RWT.i18n.speechLang(), uri: s.uri, rate: s.rate });
   }
 
+  /** What the voice reads during a training: settings.voice, or null when the app stays silent. */
+  function trainingVoice() {
+    const s = RWT.workoutManager.settings();
+    const canSpeak = RWT.voiceManager.isSupported() && !RWT.voiceManager.isMissing(RWT.i18n.speechLang());
+    return s.sound && canSpeak ? s.voice : null;
+  }
+
   // ---------- sessions ----------
-  /** entries = exercises to run; opts = { title, color, trainingName } */
+  /** entries = exercises to run; opts: see workoutView.load() */
   function startSession(entries, opts) {
     const go = function () {
       RWT.workoutView.load(entries, opts);
@@ -157,7 +164,7 @@
     RWT.audioManager.setVolume(s.sounds.volume);
   }
 
-  RWT.app = { startSession: startSession, speak: speak, setTheme: setTheme, applySettings: applySettings };
+  RWT.app = { startSession: startSession, speak: speak, trainingVoice: trainingVoice, setTheme: setTheme, applySettings: applySettings };
 
   // ---------- offline support (service worker) ----------
   function registerServiceWorker() {

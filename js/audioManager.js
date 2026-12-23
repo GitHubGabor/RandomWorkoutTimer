@@ -21,6 +21,7 @@
   let volume = 0.9;
   let noiseBuf = null;
   let metro = null;
+  let beat = 0; // beats since resetMetronome(): the accent keeps its rhythm between repetitions
 
   const SOUND_IDS = ['beep', 'bell', 'boxing', 'gong', 'drum', 'horn', 'whistle', 'chime', 'clap', 'airhorn', 'buzzer', 'triangle', 'woodblock'];
 
@@ -210,19 +211,26 @@
   }
 
   // ---------- metronome ----------
-  function startMetronome(bpm) {
+  /** The next beat is the first one again (with the different sound). */
+  function resetMetronome() { beat = 0; }
+
+  /** Every accent-th beat has a different sound; accent 1 = all beats are the same. */
+  function startMetronome(bpm, accent) {
     stopMetronome();
     const c = getCtx();
     if (!c) return;
     const interval = 60 / Math.min(Math.max(bpm || 60, 20), 300);
-    metro = { interval: interval, nextTime: c.currentTime + 0.05, count: 0, timer: null };
+    metro = { interval: interval, nextTime: c.currentTime + 0.05, planned: [], timer: null };
     function schedule() {
       if (!metro) return;
       while (metro.nextTime < c.currentTime + 0.15) {
-        osc('square', metro.count % 4 === 0 ? 1600 : 1100, metro.nextTime, 0.18, 0.001, 0.035);
+        const high = accent > 1 && beat % accent === 0;
+        const node = osc('square', high ? 1600 : 1100, metro.nextTime, 0.18, 0.001, 0.035);
+        metro.planned.push({ node: node, time: metro.nextTime });
         metro.nextTime += metro.interval;
-        metro.count++;
+        beat++;
       }
+      metro.planned = metro.planned.filter(function (b) { return b.time > c.currentTime; });
     }
     schedule();
     metro.timer = window.setInterval(schedule, 25);
@@ -231,6 +239,12 @@
   function stopMetronome() {
     if (metro) {
       window.clearInterval(metro.timer);
+      // beats planned ahead must not sound (or count) after the stop
+      metro.planned.forEach(function (b) {
+        if (b.time <= ctx.currentTime) return;
+        b.node.disconnect();
+        beat--;
+      });
       metro = null;
     }
   }
@@ -378,6 +392,7 @@
     play: play,
     startMetronome: startMetronome,
     stopMetronome: stopMetronome,
+    resetMetronome: resetMetronome,
     isMetronomeRunning: function () { return !!metro; },
     classifyUrl: classifyUrl,
     renderMedia: renderMedia,

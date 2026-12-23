@@ -7,10 +7,12 @@
  *    phase as the start time, so late ticks never stretch the session.
  *  - Pause stores the exact remaining milliseconds; resume sets a new deadline.
  *  - Only one tick loop can exist (the old handle is always cleared first).
- *  - A PREPARE phase with waitForVoice may "hold" past its deadline until the
- *    hooks.holdPhase(phase) callback says the voice has finished.
+ *  - A phase with waitForVoice (prepare, setRest, speak) may "hold" past its
+ *    deadline until hooks.holdPhase(phase) says the voice has finished.
  *  - skip() jumps one step forward (work, rest or exercise); a skipped
  *    repetition counts as done, so the progress moves with it.
+ *  - jumpTo() goes to the start of any exercise; what was skipped does not count
+ *    as done, and an exercise that starts again counts from zero.
  *  - The engine knows nothing about the DOM; the UI listens through hooks.
  */
 (function (RWT) {
@@ -18,7 +20,8 @@
 
   const WAITING = { rest: true, setRest: true, prepare: true };
   const TICK_MS = 100;
-  const MAX_HOLD_MS = 10 * 60 * 1000; // a PREPARE phase waits for the voice at most this long
+  const LATE_MS = 1000; // a zero-length phase is "stale" only when it is this late
+  const MAX_HOLD_MS = 10 * 60 * 1000; // a phase waits for the voice at most this long
 
   function TimerEngine(hooks, opts) {
     this.hooks = hooks || {};
@@ -45,23 +48,35 @@
     }
   };
 
-  /** Prepare a session (does not start it). entries = array of workout objects. */
+  /**
+   * Prepare a session (does not start it). entries = array of workout objects.
+   * opts: { title, voice: function → what is read aloud (or null),
+   *         startIndex, completedReps, elapsedMs (to continue an unfinished training) }
+   */
   TimerEngine.prototype.load = function (entries, opts) {
     this._stopLoop();
     opts = opts || {};
     this.entries = entries.map(function (w) { return JSON.parse(JSON.stringify(w)); }); // snapshot
     this.title = opts.title || '';
-    this.rate = opts.rate || 1;
+    this.voice = opts.voice || function () { return null; };
     this.holding = false;
-    this.sequence = RWT.intervalManager.createSequence(this.entries, { rng: this.rng });
+    this._sequenceFrom(opts.startIndex || 0);
     this.phase = null;
     this.deadline = 0;
     this.remainingMs = 0;
-    this.activeMs = 0;
+    this.activeMs = opts.elapsedMs || 0;
     this.activeSince = 0;
-    this.completedReps = this.entries.map(function () { return 0; });
+    const done = opts.completedReps || [];
+    this.completedReps = this.entries.map(function (w, i) { return Math.min(done[i] || 0, RWT.statistics.totalReps(w)); });
     this.status = 'ready';
     this._emit('onState', this.status);
+  };
+
+  /** New phase sequence that begins with exercise i. */
+  TimerEngine.prototype._sequenceFrom = function (i) {
+    this.startIndex = i;
+    this._entry = -1; // the exercise being done (set by _advance)
+    this.sequence = RWT.intervalManager.createSequence(this.entries, { rng: this.rng, voice: this.voice, from: i });
   };
 
   TimerEngine.prototype.isActive = function () {
@@ -88,6 +103,10 @@
         this._complete();
         return;
       }
+      if (p.entryIndex !== this._entry) { // an exercise begins: count it from zero
+        this._entry = p.entryIndex;
+        this.completedReps[p.entryIndex] = 0;
+      }
       if (p.duration <= 0 && !p.waitForVoice) {
         if (p.type === 'work') this.completedReps[p.entryIndex]++;
         continue; // zero-length waits are skipped instantly
@@ -97,7 +116,7 @@
       this.phaseStart = startAt;
       this.deadline = startAt + p.duration * 1000;
       // "stale" = this phase is already over (tab was in the background) → UI should stay quiet
-      this._emit('onPhase', { phase: p, stale: nowT >= this.deadline });
+      this._emit('onPhase', { phase: p, stale: nowT >= this.deadline + (p.duration > 0 ? 0 : LATE_MS) });
       return;
     }
   };
@@ -175,11 +194,28 @@
     const wasPaused = this.status === 'paused';
     this._finishPhase(); // a skipped repetition counts as done
     this._advance(t, t);
+    this._afterJump(wasPaused);
+    return true;
+  };
+
+  /** Go to the start of exercise i. Before START it only sets where to begin. */
+  TimerEngine.prototype.jumpTo = function (i) {
+    if (!(i >= 0 && i < this.entries.length)) return false;
+    if (this.status === 'ready') { this._sequenceFrom(i); return true; }
+    if (!this.isActive()) return false;
+    const t = this.now();
+    const wasPaused = this.status === 'paused';
+    this._sequenceFrom(i);
+    this._advance(t, t);
+    this._afterJump(wasPaused);
+    return true;
+  };
+
+  TimerEngine.prototype._afterJump = function (wasPaused) {
     if (wasPaused && this.phase && this.status === 'paused') {
       this.remainingMs = this.phase.duration * 1000;
     }
     if (this.status === 'running' || this.status === 'paused') this._emit('onTick', this.snapshot());
-    return true;
   };
 
   TimerEngine.prototype.stop = function () {
@@ -222,7 +258,7 @@
     const p = this.phase;
     const remMs = this.phaseRemainingMs();
     let rest = { min: 0, max: 0 };
-    if (p) rest = RWT.intervalManager.remainingAfter(this.entries, p, this.rate);
+    if (p) rest = RWT.intervalManager.remainingAfter(this.entries, p, this.voice());
     const done = this.completedReps.reduce(function (a, b) { return a + b; }, 0);
     const total = this.entries.reduce(function (a, w) { return a + RWT.statistics.totalReps(w); }, 0);
     return {
@@ -242,6 +278,7 @@
 
   TimerEngine.prototype.summary = function () {
     const self = this;
+    const voice = this.voice();
     const entries = this.entries.map(function (w, i) {
       const reps = Math.max(w.reps | 0, 1);
       const done = self.completedReps[i];
@@ -252,7 +289,7 @@
         totalReps: RWT.statistics.totalReps(w),
         completedSets: Math.floor(done / reps),
         totalSets: w.sets,
-        estimate: RWT.statistics.estimate(w, self.rate),
+        estimate: RWT.statistics.estimate(w, voice, i > 0),
       };
     });
     const totalDone = entries.reduce(function (a, e) { return a + e.completedReps; }, 0);
@@ -265,7 +302,7 @@
       completedReps: totalDone,
       totalReps: totalReps,
       completedExercises: entries.filter(function (e) { return e.totalReps > 0 && e.completedReps === e.totalReps; }).length,
-      estimate: RWT.statistics.estimatePlan(this.entries, this.rate),
+      estimate: RWT.statistics.estimatePlan(this.entries, voice),
     };
   };
 

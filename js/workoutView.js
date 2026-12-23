@@ -13,7 +13,10 @@
   const settings = function () { return RWT.workoutManager.settings(); };
 
   let engine = null;
-  let session = null; // { entries, title, color, trainingName }
+  let session = null; // see load()
+  let startedEntry = -1; // exercise whose start is saved (saveResume)
+  let sayLater = false; // the phase changed while paused: announce it on RESUME
+  let voiceCut = false; // PAUSE interrupted the voice: read it again on RESUME
   let currentEntryIndex = -1;
   let audio = { key: '', el: null };
   let wakeLock = null;
@@ -21,7 +24,7 @@
   let lastSnapshot = null;
   let video = { key: '', kind: '', el: null, muted: true }; // muted stays as chosen for the session
 
-  function text(id, value) { $(id).textContent = value; }
+  function text(id, value) { if ($(id).textContent !== value) $(id).textContent = value; }
 
   // ---------- rendering ----------
   function showEntry(index) {
@@ -30,9 +33,12 @@
     const multi = session.entries.length > 1;
     $('wo-training-dot').style.background = w._trainingColor || session.color;
     text('wo-training', w._trainingName || session.trainingName || session.title);
-    text('wo-entry', multi ? '· ' + t('wo.exOf', { i: index + 1, n: session.entries.length }) : '');
     $('wo-ex-dot').style.background = w.color;
     text('wo-exercise', w.name);
+    $('c-prev-ex').hidden = $('c-next-ex').hidden = $('wo-count').hidden = !multi;
+    $('c-prev-ex').disabled = index === 0;
+    $('c-next-ex').disabled = index === session.entries.length - 1;
+    text('wo-count', (index + 1) + ' / ' + session.entries.length);
     const desc = $('wo-desc');
     desc.textContent = '';
     if (w.description.trim()) {
@@ -58,6 +64,7 @@
     const w = session.entries[p.entryIndex];
     let sub = '';
     if (p.type === 'work') sub = w.name;
+    else if (p.type === 'speak' || (p.type === 'setRest' && holding)) sub = t('sub.speak');
     else if (p.type === 'prepare') sub = holding || (p.waitForVoice && RWT.voiceManager.isBusy()) ? t('sub.reading') : t('sub.prepare', { name: w.name });
     else if (p.type === 'setRest') sub = t('sub.setRest', { n: p.set + 1 });
     else sub = t('sub.' + p.type);
@@ -71,6 +78,7 @@
     const w = session.entries[nx.entryIndex];
     if (nx.type === 'rest') return t('next.rest');
     if (nx.type === 'setRest') return t('next.setRest');
+    if (nx.type === 'speak') return t('next.speak');
     if (nx.type === 'prepare' || !cur || nx.entryIndex !== cur.entryIndex) return w.name || t('def.untitled');
     return t('next.work') + ' ' + nx.set + '/' + nx.rep;
   }
@@ -99,9 +107,9 @@
         text('st-set', p.set + ' / ' + w.sets);
         text('st-rep', p.rep + ' / ' + w.reps);
       }
-      if (p.type === 'prepare' && s.status === 'running') renderPhase(p, s.holding);
+      if (p.waitForVoice && s.status === 'running') renderPhase(p, s.holding);
       // 3-2-1 beeps at the end of every waiting phase
-      if (settings().countdownBeeps && s.status === 'running' && RWT.TimerEngine.isWaiting(p) && sec >= 1 && sec <= 3 && p.duration > 3 && !s.holding) {
+      if (settings().sound && settings().countdownBeeps && s.status === 'running' && RWT.TimerEngine.isWaiting(p) && sec >= 1 && sec <= 3 && p.duration > 3 && !s.holding && !RWT.voiceManager.isBusy()) {
         const key = p.entryIndex + ':' + p.repIndex + ':' + p.type + ':' + sec;
         if (lastBeep !== key) {
           lastBeep = key;
@@ -131,6 +139,16 @@
     document.body.classList.toggle('is-paused', st === 'paused');
     $('nav-live').hidden = !(st === 'running' || st === 'paused');
     if (st === 'paused') text('phase-sub', t('sub.paused'));
+    renderMetroButton();
+  }
+
+  function renderMetroButton() {
+    const s = settings();
+    const on = s.sound && s.metronome.enabled;
+    const b = $('c-metro');
+    b.textContent = t(on ? 'c.metroOn' : 'c.metroOff');
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.disabled = !s.sound;
   }
 
   // ---------- workout music ----------
@@ -322,25 +340,48 @@
     if (settings().vibrate && navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) { /* ignore */ } }
   }
 
-  /**
-   * What the voice says when a phase starts.
-   *  - PREPARE (the pause before the exercise): the name (+ the description, if ticked)
-   *  - first repetition of a set: the name, if "at the start of every set" is ticked
-   *    (or for set 1 with "once", when the exercise has no PREPARE pause)
-   */
-  function announce(p, w) {
-    const v = w.voice;
-    const nameOn = v.nameFirstSet || v.nameEverySet;
-    if (p.type === 'prepare') {
-      if (p.waitForVoice) RWT.app.speak((nameOn ? w.name + '. ' : '') + w.description.trim());
-      else if (nameOn) RWT.app.speak(w.name);
-    } else if (p.type === 'work' && p.rep === 1) {
-      if (p.set === 1) {
-        if (nameOn && !RWT.intervalManager.needsPrepare(w)) RWT.app.speak(w.name);
-      } else if (v.nameEverySet) {
-        RWT.app.speak(w.name);
-      }
+  /** What the voice says when a phase starts. phase.say (intervalManager.js) tells which parts. */
+  function speechText(p, w) {
+    const say = p.say || {};
+    const parts = [];
+    if (say.rest) parts.push(t('say.rest') + '.');
+    if (say.next) {
+      parts.push(t('say.next', { name: w.name }) + '.');
+      if (p.duration > 0) parts.push(t('say.nextRest', { n: p.duration }));
+    } else if (say.name) parts.push(w.name + '.');
+    if (say.description) parts.push(w.description.trim());
+    return parts.join(' ');
+  }
+
+  /** Signal sound, vibration and voice of the current phase. */
+  function announce(p, withSignal) {
+    const w = session.entries[p.entryIndex];
+    const s = settings();
+    if (withSignal && p.type !== 'speak') {
+      if (s.sound) RWT.audioManager.play(p.type === 'work' ? s.sounds.work : s.sounds.rest);
+      vibrate(p.type === 'work' ? [250] : [80, 60, 80]);
     }
+    const words = speechText(p, w);
+    if (words && RWT.app.trainingVoice()) RWT.app.speak(words);
+  }
+
+  /** The metronome ticks only during WORK, when it and the sound are on. */
+  function syncMetronome() {
+    const s = settings();
+    RWT.audioManager.stopMetronome();
+    if (engine && engine.status === 'running' && engine.phase && engine.phase.type === 'work' && s.sound && s.metronome.enabled) {
+      RWT.audioManager.startMetronome(s.metronome.bpm, s.metronome.accent);
+    }
+  }
+
+  // ---------- unfinished training ----------
+  /** Remember where a training is, so it can continue later from the start of this exercise. */
+  function saveResume() {
+    if (!session.trainingId || !engine.phase) return;
+    const index = engine.phase.entryIndex;
+    const done = {};
+    session.entries.forEach(function (e, i) { if (i !== index && engine.completedReps[i]) done[e.id] = engine.completedReps[i]; });
+    RWT.workoutManager.setResume({ trainingId: session.trainingId, exerciseId: session.entries[index].id, done: done, elapsedMs: Math.round(engine.elapsedMs()) });
   }
 
   // ---------- engine hooks ----------
@@ -348,15 +389,16 @@
     onPhase: function (e) {
       const p = e.phase;
       if (p.entryIndex !== currentEntryIndex) showEntry(p.entryIndex);
+      if (p.entryIndex !== startedEntry) { // an exercise begins
+        startedEntry = p.entryIndex;
+        RWT.audioManager.resetMetronome();
+        saveResume();
+      }
+      sayLater = engine.status === 'paused';
       renderPhase(p, false);
-      const w = session.entries[p.entryIndex];
-      if (p.type === 'work' && w.metronome.enabled && engine.status === 'running') RWT.audioManager.startMetronome(w.metronome.bpm);
-      else RWT.audioManager.stopMetronome();
-      if (e.stale) return; // phase already over (tab was in the background): stay quiet
-      const so = settings().sounds;
-      RWT.audioManager.play(p.type === 'work' ? so.work : so.rest);
-      vibrate(p.type === 'work' ? [250] : [80, 60, 80]);
-      announce(p, w);
+      syncMetronome();
+      if (e.stale || sayLater) return; // already over (tab was in the background), or paused: stay quiet
+      announce(p, true);
     },
     holdPhase: function () { return RWT.voiceManager.isBusy(); },
     onTick: renderTick,
@@ -367,14 +409,15 @@
         const p = engine.phase;
         if (p) {
           renderPhase(p, engine.holding);
-          const w = session.entries[p.entryIndex];
-          if (p.type === 'work' && w.metronome.enabled && !RWT.audioManager.isMetronomeRunning()) RWT.audioManager.startMetronome(w.metronome.bpm);
-          if (p.type === 'prepare' && p.waitForVoice) announce(p, w); // resumed: read the instructions again
+          syncMetronome();
+          if (sayLater) announce(p, true);
+          else if (voiceCut) announce(p, false); // resumed: read it again
+          sayLater = voiceCut = false;
         }
         playAudio();
       } else {
         RWT.audioManager.stopMetronome();
-        if (st === 'paused') { RWT.voiceManager.cancel(); pauseAudio(); }
+        if (st === 'paused') { voiceCut = RWT.voiceManager.isBusy(); RWT.voiceManager.cancel(); pauseAudio(); }
       }
       syncVideo();
     },
@@ -383,11 +426,13 @@
       pauseAudio();
       releaseWakeLock();
       if (summary.status === 'completed') {
-        RWT.audioManager.play(settings().sounds.finish);
+        if (settings().sound) RWT.audioManager.play(settings().sounds.finish);
         vibrate([300, 100, 300]);
-        RWT.app.speak(t('say.complete'));
+        if (RWT.app.trainingVoice()) RWT.app.speak(t('say.complete'));
+        if (session.trainingId) RWT.workoutManager.setResume(null);
       } else {
         RWT.voiceManager.cancel();
+        saveResume();
       }
       saveHistory(summary);
       showSummary(summary);
@@ -443,36 +488,46 @@
   }
 
   function renderReady() {
-    const w = session.entries[0];
-    const est = RWT.statistics.estimatePlan(session.entries, settings().voice.rate);
+    const from = engine.startIndex;
+    const w = session.entries[from];
+    const est = RWT.statistics.estimatePlan(session.entries.slice(from), RWT.app.trainingVoice());
     setPhaseCard('ready', t('phase.ready'), t('sub.ready'));
     text('countdown', '00:00');
     $('phase-bar-fill').style.transform = 'scaleX(0)';
     text('st-set', '0 / ' + w.sets);
     text('st-rep', '0 / ' + w.reps);
-    text('st-elapsed', '00:00');
+    text('st-elapsed', fmt(engine.elapsedMs() / 1000));
     text('st-remaining', RWT.statistics.formatRange(est));
     const total = session.entries.reduce(function (a, x) { return a + RWT.statistics.totalReps(x); }, 0);
-    $('progress-fill').style.width = '0%';
-    text('progress-text', t('st.progressText', { d: 0, t: total, p: 0 }));
+    const done = engine.completedReps.reduce(function (a, b) { return a + b; }, 0);
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    $('progress-fill').style.width = pct + '%';
+    text('progress-text', t('st.progressText', { d: done, t: total, p: pct }));
   }
 
   // ---------- public ----------
-  /** opts: { title, color, trainingName } */
+  /**
+   * opts: { title, color, trainingName, trainingId (whole trainings only) } and, to continue
+   * an unfinished training, { startIndex, completedReps, elapsedMs }.
+   */
   function load(entries, opts) {
     if (!engine) engine = new RWT.TimerEngine(hooks);
     session = Object.assign({ entries: JSON.parse(JSON.stringify(entries)) }, opts);
-    currentEntryIndex = -1;
+    currentEntryIndex = startedEntry = -1;
+    sayLater = voiceCut = false;
     lastSummary = null;
     lastSnapshot = null;
     clearAudio();
     clearVideo();
     $('wo-video-sound').hidden = false;
-    engine.load(session.entries, { title: session.title, rate: settings().voice.rate });
+    engine.load(session.entries, {
+      title: session.title, voice: RWT.app.trainingVoice,
+      startIndex: session.startIndex, completedReps: session.completedReps, elapsedMs: session.elapsedMs,
+    });
     $('wo-none').hidden = true;
     $('wo-summary').hidden = true;
     $('wo-session').hidden = false;
-    showEntry(0);
+    showEntry(engine.startIndex);
     renderReady();
     renderControls();
     renderVoiceWarning();
@@ -481,7 +536,7 @@
   /** Short warning on the workout screen when no voice of the app language exists. */
   function renderVoiceWarning() {
     const p = $('wo-voice-missing');
-    const miss = RWT.voiceManager.isMissing(RWT.i18n.speechLang());
+    const miss = settings().sound && RWT.voiceManager.isMissing(RWT.i18n.speechLang());
     p.hidden = !miss;
     if (miss) p.textContent = t('t.voiceMissing', { lang: RWT.i18n.langName() });
   }
@@ -500,6 +555,11 @@
     });
   }
 
+  /** Load the same session again, from its very beginning. */
+  function reload() {
+    load(session.entries, Object.assign({}, session, { startIndex: 0, completedReps: null, elapsedMs: 0 }));
+  }
+
   function restart() {
     const go = function () {
       if (engine.isActive()) {
@@ -507,12 +567,32 @@
         RWT.audioManager.cleanup();
         RWT.voiceManager.cancel();
       }
-      load(session.entries, session);
+      reload();
       start();
     };
     if (engine && engine.isActive()) {
       RWT.ui.confirm(t('dlg.restart'), t('dlg.restartText'), t('dlg.restartOk')).then(function (ok) { if (ok) go(); });
     } else go();
+  }
+
+  /** Go to the previous (-1) or next (+1) exercise, from its start. */
+  function stepExercise(delta) {
+    const i = currentEntryIndex + delta;
+    if (!engine || !session || !session.entries[i]) return;
+    RWT.voiceManager.cancel();
+    startedEntry = -1; // also when it is the same exercise again
+    if (!engine.jumpTo(i) || engine.status !== 'ready') return;
+    showEntry(i);
+    renderReady();
+  }
+
+  /** Voice, sound and metronome settings also work during a training. */
+  function onSettings(path) {
+    renderMetroButton();
+    renderVoiceWarning();
+    if (!settings().sound) RWT.voiceManager.cancel();
+    if (!isActive()) return;
+    if (path === 'sound' || /^metronome\./.test(path)) syncMetronome();
   }
 
   /** Re-draw texts after a language change. */
@@ -543,9 +623,16 @@
       video.muted = !video.muted;
       syncVideo();
     });
+    $('c-prev-ex').addEventListener('click', function () { stepExercise(-1); });
+    $('c-next-ex').addEventListener('click', function () { stepExercise(1); });
+    $('c-metro').addEventListener('click', function () {
+      RWT.audioManager.unlock();
+      RWT.workoutManager.setSetting('metronome.enabled', !settings().metronome.enabled);
+    });
+    RWT.workoutManager.onChange(function (reason, path) { if (reason === 'settings') onSettings(path); });
     $('c-restart').addEventListener('click', restart);
     $('c-stop').addEventListener('click', confirmStop);
-    $('sum-again').addEventListener('click', function () { load(session.entries, session); });
+    $('sum-again').addEventListener('click', reload);
 
     const fsBtn = $('c-fullscreen');
     fsBtn.hidden = !(document.fullscreenEnabled && document.documentElement.requestFullscreen);
@@ -589,6 +676,7 @@
     init: init,
     load: load,
     isActive: isActive,
+    syncMetronome: syncMetronome,
     stop: function () { if (isActive()) engine.stop(); },
   };
 })((window.RWT = window.RWT || {}));

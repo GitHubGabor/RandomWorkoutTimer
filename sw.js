@@ -4,7 +4,7 @@
  * first (works offline) and refreshed in the background when online.
  * Bump VERSION whenever files change so phones get the new version.
  */
-const VERSION = 'rwt-v3.0.0';
+const VERSION = 'rwt-v4.0.0';
 const FILES = [
   './',
   'index.html',

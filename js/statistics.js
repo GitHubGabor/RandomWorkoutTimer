@@ -5,6 +5,7 @@
  *   N = sets × repetitions per set,  W = work seconds (+ random extra min…max)
  *   random rest between repetitions: sets × (reps − 1) times (only inside a set)
  *   fixed set rest: sets − 1 times
+ *   Reading aloud can make a pause longer; a set without rest waits for the name.
  *   min = prep + N×Wmin + restCount×restMin + setRests×setRestSec   (max likewise)
  */
 (function (RWT) {
@@ -27,13 +28,31 @@
     return words ? Math.ceil(words / (2.3 * (rate || 1))) + 1 : 0;
   }
 
-  /** PREPARE phase: the set time, or longer if the description is read aloud. */
-  function prepSeconds(w, rate) {
+  /*
+   * "voice" below = what is read aloud: { rate, nameFirstSet, nameEverySet,
+   * readDescription, announceRest, announceNext }, or nothing when the app is silent.
+   */
+
+  /**
+   * PREPARE phase: the set time, or longer if the reading takes longer.
+   * isNext = another exercise came before it ("Next exercise: … Rest now for … seconds.").
+   */
+  function prepSeconds(w, voice, isNext) {
     const set = w.prepSec | 0;
-    if (w.voice && w.voice.readDescription && w.description.trim()) {
-      return Math.max(set, speechSeconds(w.name + '. ' + w.description, rate));
-    }
-    return set;
+    if (!voice) return set;
+    let words = '';
+    if (isNext && voice.announceNext) words = 'next exercise ' + w.name + (set > 0 ? ' rest now for seconds' : '');
+    else if (voice.nameFirstSet || voice.nameEverySet) words = w.name;
+    if (voice.readDescription) words += ' ' + w.description;
+    return Math.max(set, speechSeconds(words, voice.rate));
+  }
+
+  /** One pause between two sets: the set rest, or longer if the reading takes longer. */
+  function setRestSeconds(w, voice) {
+    const set = w.setRestSec | 0;
+    if (!voice) return set;
+    const words = (set > 0 && voice.announceRest ? 'rest ' : '') + (voice.nameEverySet ? w.name : '');
+    return Math.max(set, speechSeconds(words, voice.rate));
   }
 
   /** Work phase length range in seconds: base work time + optional random extra. */
@@ -55,12 +74,12 @@
   }
 
   /** Estimate for one exercise, in seconds: { min, max, n, w, prep } (prep included). */
-  function estimate(w, rate) {
+  function estimate(w, voice, isNext) {
     const n = totalReps(w);
     const ws = workSeconds(w);
     const wr = workRange(w);
-    const prep = prepSeconds(w, rate);
-    const sr = setRestCount(w) * (w.setRestSec | 0);
+    const prep = prepSeconds(w, voice, isNext);
+    const sr = setRestCount(w) * setRestSeconds(w, voice);
     let min = n * wr[0] + prep + sr;
     let max = n * wr[1] + prep + sr;
     if (w.repRest && w.repRest.enabled) {
@@ -72,11 +91,11 @@
   }
 
   /** Sum of the estimates of several exercises. */
-  function estimatePlan(workouts, rate) {
+  function estimatePlan(workouts, voice) {
     let min = 0;
     let max = 0;
-    workouts.forEach(function (w) {
-      const e = estimate(w, rate);
+    workouts.forEach(function (w, i) {
+      const e = estimate(w, voice, i > 0);
       min += e.min;
       max += e.max;
     });
@@ -125,6 +144,7 @@
     estimatePlan: estimatePlan,
     workRange: workRange,
     prepSeconds: prepSeconds,
+    setRestSeconds: setRestSeconds,
     speechSeconds: speechSeconds,
     formatDuration: formatDuration,
     formatRange: formatRange,
