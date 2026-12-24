@@ -55,6 +55,21 @@
   <main id="main">
     <!-- ===================== LAYOUT A – PLANNING ===================== -->
     <section id="view-plan" class="view view-plan">
+      <section id="resume-banner" class="banner" aria-labelledby="resume-title" hidden>
+        <div class="banner-text"><strong id="resume-title" data-i18n="resume.title">Unfinished training</strong><span id="resume-text"></span></div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="resume-go" data-i18n="resume.go">Continue from here</button>
+          <button type="button" class="btn" id="resume-drop" data-i18n="resume.drop">Dismiss</button>
+        </div>
+      </section>
+      <section id="backup-banner" class="banner" aria-labelledby="backup-title" hidden>
+        <div class="banner-text"><strong id="backup-title" data-i18n="backup.title">Time for a backup</strong><span data-i18n="backup.text"></span></div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="backup-export" data-i18n="btn.export">Export JSON</button>
+          <button type="button" class="btn" id="backup-later" data-i18n="backup.later">Later</button>
+        </div>
+      </section>
+
       <div class="trainings-bar">
         <div class="bar-head">
           <h1 data-i18n="plan.title">Trainings</h1>
@@ -110,7 +125,7 @@
               <div class="editor-head">
                 <h2 id="editor-title" class="panel-title" data-i18n="ex.title">Edit exercise</h2>
                 <div class="btn-row">
-                  <button type="button" class="btn btn-primary" id="ed-start" data-i18n="ex.start">▶ Start this exercise</button>
+                  <button type="button" class="btn btn-soft" id="ed-start" data-i18n="ex.start">▶ Start this exercise</button>
                   <button type="button" class="btn" id="ed-duplicate" data-i18n="ex.duplicate">Duplicate</button>
                   <button type="button" class="btn btn-danger" id="ed-delete" data-i18n="ex.delete">Delete</button>
                 </div>
@@ -140,7 +155,13 @@
 
               <fieldset class="group">
                 <legend data-i18n="g.time">Timing</legend>
-                <div class="row-3">
+                <div class="row-2">
+                  <div class="field">
+                    <label for="f-prep" data-i18n="f.prepSec">Preparation time (s)</label>
+                    <input id="f-prep" type="number" inputmode="numeric" min="0" max="600" step="1" data-field="prepSec" data-type="int" data-min="0" data-max="600">
+                    <p class="field-error" data-error-for="prepSec"></p>
+                    <p class="hint" data-i18n="f.prepHint"></p>
+                  </div>
                   <div class="field">
                     <label for="f-workValue" data-i18n="f.work">Work time</label>
                     <div class="input-unit">
@@ -153,23 +174,17 @@
                     </div>
                     <p class="field-error" data-error-for="workValue"></p>
                   </div>
-                  <div class="field">
-                    <label for="f-sets" data-i18n="f.sets">Sets</label>
-                    <input id="f-sets" type="number" inputmode="numeric" min="0" max="600" step="1" data-field="sets" data-type="int" data-min="0" data-max="600">
-                    <p class="field-error" data-error-for="sets"></p>
-                  </div>
+                </div>
+                <div class="row-3">
                   <div class="field">
                     <label for="f-reps" data-i18n="f.reps">Repetitions per set</label>
                     <input id="f-reps" type="number" inputmode="numeric" min="0" max="600" step="1" data-field="reps" data-type="int" data-min="0" data-max="600">
                     <p class="field-error" data-error-for="reps"></p>
                   </div>
-                </div>
-                <div class="row-2">
                   <div class="field">
-                    <label for="f-prep" data-i18n="f.prepSec">Preparation time (s)</label>
-                    <input id="f-prep" type="number" inputmode="numeric" min="0" max="600" step="1" data-field="prepSec" data-type="int" data-min="0" data-max="600">
-                    <p class="field-error" data-error-for="prepSec"></p>
-                    <p class="hint" data-i18n="f.prepHint"></p>
+                    <label for="f-sets" data-i18n="f.sets">Sets</label>
+                    <input id="f-sets" type="number" inputmode="numeric" min="0" max="600" step="1" data-field="sets" data-type="int" data-min="0" data-max="600">
+                    <p class="field-error" data-error-for="sets"></p>
                   </div>
                   <div class="field">
                     <label for="f-setrest" data-i18n="f.setRest">Rest between sets (s)</label>
@@ -183,33 +198,6 @@
               <fieldset class="group">
                 <legend><span data-i18n="g.random">Random timers</span> <span class="hint-inline" data-i18n="g.randomHint"></span></legend>
                 <div id="range-rows" class="interval-rows"></div>
-              </fieldset>
-
-              <fieldset class="group">
-                <legend data-i18n="g.voice">Voice</legend>
-                <p id="voice-unsupported" class="hint" data-i18n="voice.unsupported" hidden></p>
-                <p id="ed-voice-missing" class="hint warn" hidden></p>
-                <span class="label" data-i18n="f.nameRead">Read the exercise name aloud</span>
-                <label class="check"><input type="checkbox" id="f-name-first" data-field="voice.nameFirstSet" data-type="bool"> <span data-i18n="f.nameFirst"></span></label>
-                <label class="check"><input type="checkbox" id="f-name-every" data-field="voice.nameEverySet" data-type="bool"> <span data-i18n="f.nameEvery"></span></label>
-                <label class="check"><input type="checkbox" id="f-read" data-field="voice.readDescription" data-type="bool"> <span data-i18n="f.readDesc"></span></label>
-                <div class="btn-row gap-top">
-                  <button type="button" class="btn btn-small" id="btn-voice-test" data-i18n="btn.testVoice">Test voice</button>
-                  <span class="hint" data-i18n="voice.settingsHint"></span>
-                </div>
-              </fieldset>
-
-              <fieldset class="group">
-                <legend data-i18n="g.metronome">Metronome</legend>
-                <div class="row-2">
-                  <label class="check"><input type="checkbox" id="f-metro" data-field="metronome.enabled" data-type="bool"> <span data-i18n="f.metro"></span></label>
-                  <div class="field">
-                    <label for="f-bpm" data-i18n="f.bpm">BPM</label>
-                    <input id="f-bpm" type="number" inputmode="numeric" min="20" max="300" step="1" data-field="metronome.bpm" data-type="int" data-min="20" data-max="300">
-                    <p class="field-error" data-error-for="metronome.bpm"></p>
-                  </div>
-                </div>
-                <button type="button" class="btn btn-small gap-top" id="btn-metro-test" aria-pressed="false" data-i18n="btn.metroPreview">Preview metronome</button>
               </fieldset>
 
               <fieldset class="group">
@@ -261,6 +249,7 @@
                 <p class="hint" id="video-workout-hint" data-i18n="f.videoWorkout"></p>
               </fieldset>
 
+              <button type="button" class="btn btn-small gap-top" id="ed-sound-settings" data-i18n="ex.soundSettings">Voice and metronome: Settings</button>
               <p class="hint" data-i18n="ex.saved">Changes are saved automatically.</p>
             </form>
           </section>
@@ -289,8 +278,15 @@
 
       <div id="wo-session" class="wo-session" hidden>
         <div class="wo-top">
-          <p class="wo-entry"><span id="wo-training-dot" class="dot"></span><span id="wo-training"></span><span id="wo-entry"></span></p>
-          <h1 id="wo-title" class="wo-title"><span id="wo-ex-dot" class="dot dot-big"></span><span id="wo-exercise"></span></h1>
+          <p class="wo-entry"><span id="wo-training-dot" class="dot"></span><span id="wo-training"></span></p>
+          <div class="wo-nav">
+            <button type="button" class="wo-nav-btn" id="c-prev-ex" data-i18n-title="c.prevEx">‹</button>
+            <div class="wo-nav-mid">
+              <h1 id="wo-title" class="wo-title"><span id="wo-ex-dot" class="dot dot-big"></span><span id="wo-exercise"></span></h1>
+              <p id="wo-count" class="wo-count"></p>
+            </div>
+            <button type="button" class="wo-nav-btn" id="c-next-ex" data-i18n-title="c.nextEx">›</button>
+          </div>
           <div id="wo-video-wrap" class="wo-video" hidden>
             <div id="wo-video" class="wo-video-box"></div>
             <button type="button" class="btn btn-small" id="wo-video-sound" aria-pressed="false"></button>
@@ -330,6 +326,7 @@
           <button type="button" class="ctl ctl-stop" id="c-stop" data-i18n="c.stop">STOP</button>
         </div>
         <div class="wo-foot">
+          <button type="button" class="btn btn-small" id="c-metro" aria-pressed="false"></button>
           <p class="hint keys-hint" data-i18n="wo.keys"></p>
           <button type="button" class="btn btn-small" id="c-fullscreen" data-i18n="c.fullscreen" hidden>Fullscreen</button>
         </div>
@@ -379,7 +376,19 @@
       </fieldset>
 
       <fieldset class="group">
+        <legend data-i18n="s.sound">Sound during the training</legend>
+        <label class="check"><input type="checkbox" id="s-sound" data-setting="sound"> <span data-i18n="s.soundOn"></span></label>
+        <p class="hint" data-i18n="s.soundHint"></p>
+      </fieldset>
+
+      <fieldset class="group" data-needs-sound>
         <legend data-i18n="s.voice">Voice</legend>
+        <p id="voice-unsupported" class="hint" data-i18n="voice.unsupported" hidden></p>
+        <label class="check"><input type="checkbox" id="s-name-first" data-setting="voice.nameFirstSet"> <span data-i18n="s.nameFirst"></span></label>
+        <label class="check"><input type="checkbox" id="s-name-every" data-setting="voice.nameEverySet"> <span data-i18n="s.nameEvery"></span></label>
+        <label class="check"><input type="checkbox" id="s-read-desc" data-setting="voice.readDescription"> <span data-i18n="f.readDesc"></span></label>
+        <label class="check"><input type="checkbox" id="s-say-rest" data-setting="voice.announceRest"> <span data-i18n="s.sayRest"></span></label>
+        <label class="check"><input type="checkbox" id="s-say-next" data-setting="voice.announceNext"> <span data-i18n="s.sayNext"></span></label>
         <div class="row-2">
           <div class="field">
             <label for="s-voice" data-i18n="s.voiceSel">Voice</label>
@@ -394,15 +403,33 @@
         <button type="button" class="btn btn-small gap-top" id="s-voice-test" data-i18n="btn.testVoice">Test voice</button>
       </fieldset>
 
+      <fieldset class="group" data-needs-sound>
+        <legend data-i18n="g.metronome">Metronome</legend>
+        <label class="check"><input type="checkbox" id="s-metro" data-setting="metronome.enabled"> <span data-i18n="f.metro"></span></label>
+        <div id="s-metro-more">
+          <div class="row-2">
+            <div class="field">
+              <label for="s-bpm" data-i18n="f.bpm">BPM</label>
+              <input id="s-bpm" type="number" inputmode="numeric" min="20" max="300" step="1" data-setting-num="metronome.bpm">
+            </div>
+            <div class="field">
+              <label for="s-accent" data-i18n="s.accent">Different sound on every … beat</label>
+              <input id="s-accent" type="number" inputmode="numeric" min="1" max="60" step="1" data-setting-num="metronome.accent">
+            </div>
+          </div>
+          <p class="hint" data-i18n="s.accentHint"></p>
+          <button type="button" class="btn btn-small gap-top" id="s-metro-test" aria-pressed="false" data-i18n="btn.metroPreview">Preview metronome</button>
+        </div>
+      </fieldset>
+
       <fieldset class="group">
         <legend data-i18n="s.template">New exercise defaults</legend>
         <p class="hint" data-i18n="s.templateHint"></p>
-        <label class="check"><input type="checkbox" id="s-tpl-metronome" data-tpl="metronome"> <span data-i18n="s.tplMetro"></span></label>
         <label class="check"><input type="checkbox" id="s-tpl-workExtra" data-tpl="workExtra"> <span data-i18n="s.tplWorkExtra"></span></label>
         <label class="check"><input type="checkbox" id="s-tpl-repRest" data-tpl="repRest"> <span data-i18n="s.tplRepRest"></span></label>
       </fieldset>
 
-      <fieldset class="group">
+      <fieldset class="group" data-needs-sound>
         <legend data-i18n="s.sounds">Sounds</legend>
         <div class="sound-rows">
           <div class="sound-row"><label for="s-sound-work" data-i18n="s.workSound"></label><select id="s-sound-work" data-sound="work"></select><button type="button" class="icon-btn" data-preview="s-sound-work" data-i18n-title="btn.preview">▶</button></div>
@@ -414,6 +441,10 @@
           <input id="s-volume" type="range" min="0" max="1" step="0.05">
         </div>
         <label class="check"><input type="checkbox" id="s-countdown"> <span data-i18n="s.countdown"></span></label>
+      </fieldset>
+
+      <fieldset class="group">
+        <legend data-i18n="s.vibration">Vibration</legend>
         <label class="check"><input type="checkbox" id="s-vibrate"> <span data-i18n="s.vibrate"></span></label>
       </fieldset>
 

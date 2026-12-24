@@ -1,7 +1,7 @@
 /*
  * settingsView.js
- * The Settings dialog: theme, voice, new-exercise defaults, sounds, app install
- * and data tools.
+ * The Settings dialog: theme, sound switch, voice, metronome, new-exercise
+ * defaults, signal sounds, app install and data tools.
  * Every change is saved immediately through workoutManager.setSetting().
  */
 (function (RWT) {
@@ -11,6 +11,7 @@
   const WM = function () { return RWT.workoutManager; };
   const t = function (k, p) { return RWT.i18n.t(k, p); };
   let installEvent = null;
+  let metroPreview = false;
 
   function opt(value, label) {
     const o = document.createElement('option');
@@ -45,8 +46,53 @@
     });
   }
 
+  /** Checkboxes with data-setting="path", numbers with data-setting-num="path". */
+  function fillGlobals() {
+    const s = WM().settings();
+    document.querySelectorAll('[data-setting]').forEach(function (cb) { cb.checked = !!WM().getPath(s, cb.getAttribute('data-setting')); });
+    document.querySelectorAll('[data-setting-num]').forEach(function (inp) { inp.value = WM().getPath(s, inp.getAttribute('data-setting-num')); });
+    showDependent();
+  }
+
+  /** Without sound its settings are locked; the metronome details show only when it is on. */
+  function showDependent() {
+    const s = WM().settings();
+    document.querySelectorAll('[data-needs-sound]').forEach(function (fs) { fs.disabled = !s.sound; });
+    $('s-metro-more').hidden = !s.metronome.enabled;
+    if (!s.sound || !s.metronome.enabled) stopMetroPreview();
+  }
+
+  function startMetroPreview() {
+    const m = WM().settings().metronome;
+    RWT.audioManager.resetMetronome();
+    RWT.audioManager.startMetronome(m.bpm, m.accent);
+    metroPreview = true;
+    renderMetroTest();
+  }
+
+  function stopMetroPreview() {
+    if (!metroPreview) return;
+    metroPreview = false;
+    RWT.audioManager.stopMetronome();
+    renderMetroTest();
+    RWT.workoutView.syncMetronome(); // a running training gets its own beat back
+  }
+
+  function renderMetroTest() {
+    $('s-metro-test').textContent = t(metroPreview ? 'btn.metroStop' : 'btn.metroPreview');
+    $('s-metro-test').setAttribute('aria-pressed', metroPreview ? 'true' : 'false');
+  }
+
+  /** A number the metronome can use, or null. */
+  function readNumber(inp) {
+    const v = Number(inp.value);
+    return inp.value.trim() !== '' && Number.isInteger(v) && v >= Number(inp.min) && v <= Number(inp.max) ? v : null;
+  }
+
   function fill() {
     const s = WM().settings();
+    fillGlobals();
+    renderMetroTest();
     document.querySelectorAll('input[name="s-theme"]').forEach(function (r) { r.checked = r.value === s.theme; });
     $('s-rate').value = s.voice.rate;
     $('s-rate-out').textContent = Number(s.voice.rate).toFixed(1);
@@ -76,6 +122,7 @@
     a.click();
     a.remove();
     window.setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    WM().startBackupCount(true);
   }
 
   function importData(file) {
@@ -102,6 +149,37 @@
 
   function init() {
     $('btn-settings').addEventListener('click', open);
+    $('settings-dialog').addEventListener('close', stopMetroPreview);
+
+    document.querySelectorAll('[data-setting]').forEach(function (cb) {
+      cb.addEventListener('change', function () {
+        WM().setSetting(cb.getAttribute('data-setting'), cb.checked);
+        showDependent();
+      });
+    });
+    document.querySelectorAll('[data-setting-num]').forEach(function (inp) {
+      inp.addEventListener('input', function () {
+        const v = readNumber(inp);
+        if (v === null) inp.setAttribute('aria-invalid', 'true');
+        else inp.removeAttribute('aria-invalid');
+        if (v === null) return;
+        WM().setSetting(inp.getAttribute('data-setting-num'), v);
+        if (metroPreview) startMetroPreview();
+      });
+      inp.addEventListener('change', function () { // an unusable number goes back to the saved one
+        if (readNumber(inp) !== null) return;
+        inp.value = WM().getPath(WM().settings(), inp.getAttribute('data-setting-num'));
+        inp.removeAttribute('aria-invalid');
+        RWT.ui.toast(t('v.range', { min: inp.min, max: inp.max }));
+      });
+    });
+    $('s-metro-test').addEventListener('click', function () {
+      if (metroPreview) { stopMetroPreview(); return; }
+      if (!RWT.audioManager.isSupported()) { RWT.ui.toast(t('t.audioNo')); return; }
+      RWT.audioManager.unlock();
+      startMetroPreview();
+    });
+    $('voice-unsupported').hidden = RWT.voiceManager.isSupported();
 
     document.querySelectorAll('input[name="s-theme"]').forEach(function (r) {
       r.addEventListener('change', function () { if (r.checked) RWT.app.setTheme(r.value); });
@@ -177,6 +255,7 @@
   RWT.settingsView = {
     init: init,
     open: open,
+    exportData: exportData,
     offlineReady: function () { $('offline-ready').hidden = false; },
   };
 })((window.RWT = window.RWT || {}));

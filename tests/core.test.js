@@ -16,6 +16,7 @@ let passed = 0;
 function test(name, fn) { fn(); passed++; console.log('ok -', name); }
 
 const base = () => storage.createExercise({ name: 'Jumping Jack', prepSec: 0, setRestSec: 0 });
+const voiceOf = (on) => Object.assign({ rate: 1, nameFirstSet: false, nameEverySet: false, readDescription: false, announceRest: false, announceNext: false }, on);
 
 test('estimate: 3×10 × 3 s = 01:30, with set rest and random parts', () => {
   const w = base();
@@ -205,10 +206,10 @@ test('plan runs each entry with its own config', () => {
   assert.strictEqual(Math.round(summary.elapsedSec * 10) / 10, 15);
 });
 
-test('import validation and migrations (v0, v1, v2 → v3)', () => {
+test('import validation and migrations (v0, v1, v2 → v4)', () => {
   const data = storage.emptyData(); data.trainings.push(storage.createTraining({ name: 'Leg day', exercises: [base()] }));
   const back = storage.parseImport(storage.exportJSON(data));
-  assert.strictEqual(back.version, 3);
+  assert.strictEqual(back.version, 4);
   assert.strictEqual(back.trainings[0].exercises[0].name, 'Jumping Jack');
   assert.throws(() => storage.parseImport('{oops'), /not valid JSON/);
   assert.throws(() => storage.parseImport('{"app":"RandomWorkoutTimer","version":3}'), /no "trainings"/);
@@ -218,7 +219,7 @@ test('import validation and migrations (v0, v1, v2 → v3)', () => {
   assert.strictEqual(storage.parseImport(JSON.stringify(bad)).trainings[0].exercises[0].repRest.min, 20); // draft kept
   bad.trainings[0].exercises[0].workUnit = 'days';
   assert.throws(() => storage.parseImport(JSON.stringify(bad)), /workUnit/);
-  // v2 → v3
+  // v2 → v4
   const v2 = { app: 'RandomWorkoutTimer', version: 2, history: [], trainings: [{ id: 't1', name: 'A', color: '#22c55e', transitionSec: 5, exercises: [
     { id: 'e1', name: 'One', workValue: 5, workUnit: 'seconds', sets: 2, reps: 8, prepSec: 10,
       intervals: { before: { enabled: true, min: 1, max: 4 }, after: { enabled: true, min: 9, max: 15 }, between: { enabled: true, min: 1, max: 3 }, setRest: { enabled: true, min: 30, max: 60 } },
@@ -232,21 +233,21 @@ test('import validation and migrations (v0, v1, v2 → v3)', () => {
   assert.strictEqual(JSON.stringify(e1.repRest), '{"enabled":true,"min":1,"max":3}');
   assert.strictEqual(e1.setRestSec, 30); assert.strictEqual(e1.prepSec, 10, 'first exercise: no pause added');
   assert.strictEqual(e1.intervals, undefined);
-  assert.strictEqual(JSON.stringify(e1.voice), '{"nameFirstSet":true,"nameEverySet":false,"readDescription":true}');
+  assert.strictEqual(e1.voice, undefined, 'voice is global since v4');
   assert.strictEqual(e1.media.videoSource, 'url');
   assert.strictEqual(e2.setRestSec, 0); assert.strictEqual(e2.prepSec, 5, 'pause between exercises moved into prepSec');
-  assert.strictEqual(e2.repRest.enabled, false); assert.strictEqual(e2.voice.nameFirstSet, false);
-  // v1 data (version 1 workouts) → v3 training
+  assert.strictEqual(e2.repRest.enabled, false);
+  // v1 data (version 1 workouts) → v4 training
   const v1 = { app: 'RandomWorkoutTimer', version: 1, settings: { transitionSec: 5 }, history: [], workouts: [
     { id: 'w1', workoutName: 'JJ Training', exerciseName: 'Jumping Jack', description: 'Jump', workValue: 3, workUnit: 'seconds', rounds: 4, reps: 10,
       intervals: { before: { enabled: true, min: 9, max: 15 }, after: { enabled: false, min: 9, max: 15 }, between: { enabled: false, min: 9, max: 15 } },
       metronome: { enabled: false, bpm: 60 }, media: { audioUrl: 'https://x.com/a.mp3', videoUrl: '', audioDuringWorkout: true },
       voice: { enabled: true, voiceURI: 'v1', rate: 1.2, speakDescription: true } } ] };
   const m = storage.parseImport(JSON.stringify(v1));
-  assert.strictEqual(m.version, 3);
+  assert.strictEqual(m.version, 4);
   const ex = m.trainings[0].exercises[0];
   assert.strictEqual(ex.name, 'Jumping Jack'); assert.strictEqual(ex.sets, 4);
-  assert.strictEqual(ex.media.audioSource, 'url'); assert.strictEqual(ex.voice.readDescription, true);
+  assert.strictEqual(ex.media.audioSource, 'url');
   assert.strictEqual(m.settings.voice.uri, 'v1'); assert(ex.description.startsWith('JJ Training'));
   const v0 = storage.parseImport(JSON.stringify([{ workoutName: 'Old', exerciseName: 'Squat' }]));
   assert.strictEqual(v0.trainings[0].exercises[0].sets, 3);
@@ -254,13 +255,11 @@ test('import validation and migrations (v0, v1, v2 → v3)', () => {
 
 test('first install uses the bundled plan; settings template defaults', () => {
   const d = storage.firstInstallData();
-  assert.strictEqual(d.version, 3);
-  assert.strictEqual(d.trainings.map((t) => t.name).join('|'), 'A nap|EXTRA – IDEGMOBILIZÁLÁS|B - nap|A nap + |B nap +');
+  assert.strictEqual(d.version, 4);
+  assert.strictEqual(d.trainings.map((t) => t.name).join('|'), 'A nap|EXTRA – IDEGMOBILIZÁLÁS|B - nap|JOBB - Reggel - A.');
   assert.strictEqual(d.history.length, 0);
-  const first = d.trainings[0].exercises[0];
-  assert.strictEqual(first.repRest.enabled, true); assert.strictEqual(first.workExtra.enabled, true);
-  assert.strictEqual(d.trainings[0].exercises[1].prepSec, 15, '10 s prep + 5 s old pause between exercises');
-  assert.strictEqual(JSON.stringify(d.settings.template), '{"metronome":false,"workExtra":false,"repRest":false}');
+  d.trainings.forEach((t) => t.exercises.forEach((e) => assert(e.prepSec > 0, e.name + ': time to get ready')));
+  assert.strictEqual(JSON.stringify(d.settings.template), '{"workExtra":false,"repRest":false}');
   d.trainings.forEach((t) => t.exercises.forEach((e) => assert.strictEqual(e.media.videoSource, 'none')));
 });
 
@@ -272,16 +271,111 @@ test('PREPARE phase: fixed time, and hold until the voice finishes', () => {
   assert.strictEqual(eng.phase.type, 'prepare');
   clock.advance(5000);
   assert.strictEqual(eng.phase.type, 'work', 'no voice wait → ends after 5 s');
-  w.voice.readDescription = true; w.description = 'Stand tall and jump.'; w.prepSec = 2;
+  const voice = voiceOf({ readDescription: true }); w.description = 'Stand tall and jump.'; w.prepSec = 2;
   const e2 = fakeEngine({ holdPhase: () => speaking });
-  e2.eng.load([w]); e2.eng.start();
+  e2.eng.load([w], { voice: () => voice }); e2.eng.start();
   e2.clock.advance(6000);
   assert.strictEqual(e2.eng.phase.type, 'prepare'); assert(e2.eng.holding);
   speaking = false; e2.clock.advance(100);
   assert.strictEqual(e2.eng.phase.type, 'work');
   assert.strictEqual(e2.eng.deadline, 6100 + 3000, 'work starts when the voice ends');
-  w.prepSec = 0; const est = st.estimate(w, 1); assert(est.prep >= 3 && est.min === est.prep + 3);
-  assert.strictEqual(JSON.stringify(im.remainingAfter([w], { type: 'prepare', entryIndex: 0 }, 1)), '{"min":3,"max":3}');
+  w.prepSec = 0; const est = st.estimate(w, voice); assert(est.prep >= 3 && est.min === est.prep + 3);
+  assert.strictEqual(JSON.stringify(im.remainingAfter([w], { type: 'prepare', entryIndex: 0 }, voice)), '{"min":3,"max":3}');
+});
+
+test('v3 → v4: global voice and metronome, unfinished training is kept', () => {
+  const v3 = { app: 'RandomWorkoutTimer', version: 3, history: [], settings: { theme: 'dark', voice: { uri: 'x', rate: 1.9 }, template: { metronome: true, workExtra: true, repRest: false } },
+    trainings: [{ id: 't1', name: 'A', color: '#22c55e', exercises: [{ id: 'e1', name: 'One', workValue: 5, workUnit: 'seconds', sets: 2, reps: 8, prepSec: 10, setRestSec: 20,
+      metronome: { enabled: false, bpm: 90 }, voice: { nameFirstSet: false, nameEverySet: false, readDescription: false } }] }] };
+  const m = storage.parseImport(JSON.stringify(v3));
+  assert.strictEqual(m.version, 4);
+  const e = m.trainings[0].exercises[0];
+  assert.strictEqual(e.voice, undefined); assert.strictEqual(e.metronome, undefined);
+  assert.strictEqual(e.prepSec, 10); assert.strictEqual(e.setRestSec, 20);
+  const s = m.settings;
+  assert.strictEqual(s.sound, true); assert.strictEqual(s.theme, 'dark');
+  assert.strictEqual(JSON.stringify(s.metronome), '{"enabled":true,"bpm":60,"accent":4}');
+  assert.strictEqual(JSON.stringify(s.voice), '{"uri":"x","rate":1.9,"nameFirstSet":true,"nameEverySet":true,"readDescription":true,"announceRest":true,"announceNext":true}');
+  assert.strictEqual(JSON.stringify(s.template), '{"workExtra":true,"repRest":false}');
+  assert.strictEqual(m.resume, null);
+  m.resume = { trainingId: 't1', exerciseId: 'e1', done: { e0: 4 }, elapsedMs: 90000 };
+  s.metronome.accent = 60; s.sound = false;
+  const back = storage.validateData(JSON.parse(JSON.stringify(m)));
+  assert.strictEqual(JSON.stringify(back.resume), JSON.stringify(m.resume));
+  assert.strictEqual(storage.parseImport(storage.exportJSON(m)).resume, null, 'not part of an export');
+  assert.strictEqual(back.settings.metronome.accent, 60); assert.strictEqual(back.settings.sound, false);
+  back.resume = { trainingId: 5 };
+  assert.strictEqual(storage.validateData(back).resume, null, 'broken resume is dropped');
+});
+
+test('backup reminder: after 30 days, "Later" = 7 days', () => {
+  const day = storage.DAY_MS; const t0 = Date.parse('2026-01-01T00:00:00Z'); const iso = (n) => new Date(t0 + n * day).toISOString();
+  const b = { countFrom: iso(0), snoozedUntil: '' };
+  assert.strictEqual(storage.backupDue(b, t0 + 29.9 * day), false);
+  assert.strictEqual(storage.backupDue(b, t0 + 30 * day), true);
+  b.snoozedUntil = iso(37);
+  assert.strictEqual(storage.backupDue(b, t0 + 36 * day), false); assert.strictEqual(storage.backupDue(b, t0 + 37 * day), true);
+  assert.strictEqual(storage.backupDue({ countFrom: '', snoozedUntil: '' }, t0), false);
+});
+
+test('previous / next exercise', () => {
+  const list = [1, 2, 3].map(() => { const w = base(); w.sets = 1; w.reps = 2; w.workValue = 2; w.prepSec = 5; return w; });
+  let summary;
+  const { eng, clock } = fakeEngine({ onFinish: (s) => (summary = s) });
+  eng.load(list);
+  assert.strictEqual(eng.jumpTo(1), true); assert.strictEqual(eng.status, 'ready', 'before START it only moves the start');
+  eng.jumpTo(0); eng.start(); clock.advance(7500);
+  assert.strictEqual(eng.completedReps.join(), '1,0,0');
+  eng.jumpTo(1);
+  assert.strictEqual(eng.phase.type + eng.phase.entryIndex, 'prepare1'); assert.strictEqual(eng.phaseRemainingMs(), 5000);
+  assert.strictEqual(eng.completedReps.join(), '1,0,0', 'skipped repetitions do not count');
+  clock.advance(8000); assert.strictEqual(eng.completedReps.join(), '1,1,0');
+  eng.jumpTo(1); assert.strictEqual(eng.completedReps.join(), '1,0,0', 'starts again from zero');
+  eng.pause(); eng.jumpTo(2);
+  assert.strictEqual(eng.status, 'paused'); assert.strictEqual(eng.phaseRemainingMs(), 5000);
+  clock.advance(20000); assert.strictEqual(eng.phase.type + eng.phase.entryIndex, 'prepare2');
+  assert.strictEqual(eng.jumpTo(3), false); assert.strictEqual(eng.jumpTo(-1), false);
+  eng.resume(); clock.advance(9000);
+  assert.strictEqual(summary.status, 'completed'); assert.strictEqual(summary.completedReps, 3); assert.strictEqual(summary.completedExercises, 1);
+});
+
+test('continue an unfinished training', () => {
+  const list = [1, 2, 3].map(() => { const w = base(); w.sets = 1; w.reps = 2; w.workValue = 2; w.prepSec = 5; return w; });
+  let summary;
+  const { eng, clock } = fakeEngine({ onFinish: (s) => (summary = s) });
+  eng.load(list, { startIndex: 1, completedReps: [2, 0, 0], elapsedMs: 9000 }); eng.start();
+  assert.strictEqual(eng.phase.entryIndex, 1);
+  clock.advance(18000);
+  assert.strictEqual(summary.completedReps, 6); assert.strictEqual(summary.completedExercises, 3);
+  assert.strictEqual(Math.round(summary.elapsedSec), 27);
+});
+
+test('work never starts before the voice has finished', () => {
+  const w = base(); w.sets = 2; w.reps = 1; w.workValue = 2; // no preparation, no set rest
+  const log = []; let speaking = false; let clock;
+  const all = voiceOf({ nameFirstSet: true, nameEverySet: true, announceRest: true, announceNext: true });
+  const run = (list, voice) => {
+    log.length = 0;
+    const f = fakeEngine({ holdPhase: () => speaking, onPhase: (e) => { assert(!e.stale); const p = e.phase; log.push(p.type + p.set + (p.say ? ':' + Object.keys(p.say).filter((k) => p.say[k]) : '')); speaking = !!p.waitForVoice; } });
+    f.eng.load(list, { voice: () => voice }); f.eng.start(); clock = f.clock;
+    return f.eng;
+  };
+  let eng = run([w], all);
+  clock.advance(4000); assert.strictEqual(log.join(' '), 'prepare0:name', 'waits although the preparation time is 0');
+  speaking = false; clock.advance(2200);
+  assert.strictEqual(log.join(' '), 'prepare0:name work1 speak2:name', 'no set rest: the name is read first');
+  clock.advance(3000); assert.strictEqual(log.length, 3); assert(eng.holding);
+  speaking = false; clock.advance(100); assert.strictEqual(log[3], 'work2');
+  assert.strictEqual(Math.round(eng.phaseRemainingMs()), 2000, 'the full work time is left');
+  // with a set rest and a second exercise
+  const a = base(); a.sets = 2; a.reps = 1; a.workValue = 2; a.setRestSec = 3;
+  const b = base(); b.sets = 1; b.reps = 1; b.workValue = 2; b.prepSec = 4;
+  eng = run([a, b], all);
+  for (let i = 0; i < 200; i++) { speaking = false; clock.advance(100); }
+  assert.strictEqual(log.join(' '), 'prepare0:name work1 setRest1:rest,name work2 prepare0:next work1');
+  // silent training: nothing to wait for
+  run([w], null); clock.advance(5000);
+  assert.strictEqual(log.join(' '), 'work1 work2');
 });
 
 console.log(passed + ' tests passed');

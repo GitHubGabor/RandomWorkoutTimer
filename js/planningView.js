@@ -1,7 +1,8 @@
 /*
  * planningView.js
  * Layout A – Planning: training tiles, training settings, exercise list,
- * exercise editor (validation, live estimates, media, recording) and history.
+ * exercise editor (validation, live estimates, media, recording), history, and
+ * the banners for an unfinished training and the backup reminder.
  */
 (function (RWT) {
   'use strict';
@@ -13,7 +14,6 @@
 
   let trainingId = null;
   let exerciseId = null;
-  let metroPreview = false;
   let recorder = null; // { rec, stream, chunks, timer, started }
   const mediaTimers = {};
   const inputErrors = {}; // typed values that cannot be used (e.g. "abc", 700)
@@ -31,7 +31,7 @@
     const tr = training();
     return tr && exerciseId ? tr.exercises.find(function (e) { return e.id === exerciseId; }) || null : null;
   }
-  function rate() { return WM().settings().voice.rate; }
+  function voice() { return RWT.app.trainingVoice(); } // what is read aloud, for the estimates
 
   function unitShort(u) { return t({ seconds: 'u.s', minutes: 'u.min', hours: 'u.h' }[u]); }
 
@@ -84,7 +84,7 @@
       b.setAttribute('aria-pressed', tr.id === trainingId ? 'true' : 'false');
       b.appendChild(el('span', 'tr-tile-name', tr.name || t('def.untitled')));
       const n = tr.exercises.length;
-      const est = ST().estimatePlan(tr.exercises, rate());
+      const est = ST().estimatePlan(tr.exercises, voice());
       b.appendChild(el('span', 'tr-tile-meta', (n === 1 ? t('tr.exCount1') : t('tr.exCount', { n: n })) + (n ? ' · ' + ST().formatRange(est) : '')));
       const next = tr.nextTrainingId ? WM().getTraining(tr.nextTrainingId) : null;
       if (next) b.appendChild(el('span', 'tr-tile-meta tr-tile-next', '→ ' + (next.name || t('def.untitled'))));
@@ -112,7 +112,6 @@
     trainingId = id;
     const tr = training();
     exerciseId = tr && tr.exercises[0] ? tr.exercises[0].id : null;
-    stopMetroPreview();
     renderAll();
   }
 
@@ -121,7 +120,7 @@
     if (!tr) return;
     if (document.activeElement !== $('tr-name')) $('tr-name').value = tr.name;
     markSwatch($('tr-colors'), tr.color);
-    const est = ST().estimatePlan(tr.exercises, rate());
+    const est = ST().estimatePlan(tr.exercises, voice());
     $('tr-estimate').textContent = tr.exercises.length ? ST().formatRange(est) : '—';
     const i = WM().trainings().indexOf(tr);
     $('tr-left').disabled = i <= 0;
@@ -143,7 +142,7 @@
     if (chain.length > 1) {
       const all = WM().chainEntries(tr.id);
       $('tr-chain-info').textContent = chain.map(function (x) { return x.name || t('def.untitled'); }).join(' → ') + ' · ' +
-        t('tr.chainEst', { range: ST().formatRange(ST().estimatePlan(all, rate())) });
+        t('tr.chainEst', { range: ST().formatRange(ST().estimatePlan(all, voice())) });
     } else {
       $('tr-chain-info').textContent = t('tr.chainHint');
     }
@@ -161,7 +160,7 @@
     $('exercise-count').textContent = items.length ? '(' + items.length + ')' : '';
     items.forEach(function (w, i) {
       const v = WM().validate(w);
-      const est = ST().estimate(w, rate());
+      const est = ST().estimate(w, voice());
       const name = w.name || t('def.untitled');
       const li = el('li', 'wcard' + (w.id === exerciseId ? ' is-selected' : '') + (v.canStart ? '' : ' is-draft'));
       li.style.setProperty('--c', w.color);
@@ -316,7 +315,6 @@
 
   function selectExercise(id) {
     exerciseId = id;
-    stopMetroPreview();
     fillForm();
     renderExercises();
     if (window.matchMedia('(max-width: 860px)').matches) $('editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -446,7 +444,7 @@
     const w = exercise();
     if (!w) return;
     const v = WM().validate(w);
-    const est = ST().estimate(w, rate());
+    const est = ST().estimate(w, voice());
     $('ed-estimate').textContent = ST().formatRange(est);
     $('ed-estimate-detail').textContent = t('ex.detail', { n: est.n, w: ST().formatDuration(est.w) });
     showErrors(v.fields);
@@ -456,7 +454,6 @@
     rRow.querySelector('.interval-count').textContent = w.repRest.enabled ? (c === 1 ? t('iv.count1') : t('iv.count', { n: c })) : t('iv.off');
     const sc = ST().setRestCount(w);
     $('f-setrest-count').textContent = t('f.setRestHint') + ((w.setRestSec | 0) > 0 && sc > 0 ? ' (' + (sc === 1 ? t('iv.count1') : t('iv.count', { n: sc })) + ')' : '');
-    renderVoiceMissing();
     const xRow = document.querySelector('[data-range="workExtra"]');
     const wr = ST().workRange(w);
     xRow.classList.toggle('is-off', !w.workExtra.enabled);
@@ -470,7 +467,6 @@
       v.startErrors.forEach(function (m) { errs.appendChild(el('li', '', m)); });
     }
     $('ed-start').disabled = !v.canStart || Object.keys(inputErrors).length > 0;
-    $('f-bpm').disabled = !w.metronome.enabled;
   }
 
   function onFieldInput(e) {
@@ -487,7 +483,6 @@
     }
     delete inputErrors[path];
     WM().updateExercise(w.id, path, r.value);
-    if (path === 'metronome.bpm' && metroPreview) RWT.audioManager.startMetronome(r.value);
     if (path === 'media.audioUrl') debounceMedia('audio');
     if (path === 'media.videoUrl') debounceMedia('video');
     if (path === 'media.audioSource') renderAudioSource();
@@ -520,14 +515,6 @@
     if (!w) return;
     if (kind === 'video' && w.media.videoSource !== 'url') { $('video-preview').textContent = ''; return; }
     RWT.audioManager.renderMedia($(kind + '-preview'), kind === 'audio' ? w.media.audioUrl : w.media.videoUrl, kind);
-  }
-
-  /** "Voice" box: tell the user when no voice of the app language is installed. */
-  function renderVoiceMissing() {
-    const p = $('ed-voice-missing');
-    const missing = RWT.voiceManager.isMissing(RWT.i18n.speechLang());
-    p.hidden = !missing;
-    if (missing) p.textContent = t('voice.missing', { lang: RWT.i18n.langName() }) + ' ' + t('voice.howto');
   }
 
   function renderVideoSource() {
@@ -664,15 +651,6 @@
     }).catch(function () { RWT.ui.toast(t('media.micDenied')); });
   }
 
-  // ---------- metronome preview ----------
-  function stopMetroPreview() {
-    if (!metroPreview) return;
-    metroPreview = false;
-    RWT.audioManager.stopMetronome();
-    $('btn-metro-test').textContent = t('btn.metroPreview');
-    $('btn-metro-test').setAttribute('aria-pressed', 'false');
-  }
-
   // ---------- history ----------
   function renderHistory() {
     const h = WM().data().history;
@@ -702,6 +680,35 @@
     });
   }
 
+  // ---------- banners ----------
+  /** The unfinished training with its current exercises, or null when it no longer exists. */
+  function unfinished() {
+    const r = WM().data().resume;
+    const tr = r && WM().getTraining(r.trainingId);
+    if (!tr) return null;
+    const entries = WM().chainEntries(tr.id);
+    const index = entries.findIndex(function (e) { return e.id === r.exerciseId; });
+    if (index === -1) return null;
+    return { training: tr, entry: entries[index], count: entries.length, index: index, elapsedMs: r.elapsedMs,
+      completedReps: entries.map(function (e) { return r.done[e.id] || 0; }) };
+  }
+
+  function renderBanners() {
+    const u = RWT.workoutView.isActive() ? null : unfinished();
+    $('resume-banner').hidden = !u;
+    if (u) {
+      $('resume-text').textContent = t('resume.text', {
+        training: u.training.name || t('def.untitled'), name: u.entry.name || t('def.untitled'), i: u.index + 1, n: u.count,
+      });
+    }
+    $('backup-banner').hidden = !(WM().trainings().length && RWT.storage.backupDue(WM().settings().backup, Date.now()));
+  }
+
+  function resumeTraining() {
+    const u = unfinished();
+    if (u) startTraining(u.training, u);
+  }
+
   // ---------- starting ----------
   function startExercise(id) {
     const w = WM().getExercise(id);
@@ -716,9 +723,8 @@
     RWT.app.startSession([w], { title: w.name, color: tr.color, trainingName: tr.name });
   }
 
-  function startTraining() {
-    const tr = training();
-    if (!tr) return;
+  /** resume (optional) = { index, completedReps, elapsedMs }: continue an unfinished training. */
+  function startTraining(tr, resume) {
     const entries = WM().chainEntries(tr.id); // this training + the chained ones
     if (!entries.length) { RWT.ui.toast(t('t.noExercises')); return; }
     const bad = entries.find(function (w) { return !WM().validate(w).canStart; });
@@ -730,10 +736,21 @@
       return;
     }
     const title = WM().chain(tr.id).map(function (x) { return x.name || t('def.untitled'); }).join(' → ');
-    RWT.app.startSession(entries, { title: title, color: tr.color, trainingName: tr.name });
+    RWT.app.startSession(entries, Object.assign({ title: title, color: tr.color, trainingName: tr.name, trainingId: tr.id }, resume && {
+      startIndex: resume.index, completedReps: resume.completedReps, elapsedMs: resume.elapsedMs,
+    }));
+  }
+
+  /** Everything that shows a name or a duration. */
+  function renderEstimates() {
+    renderTrainings();
+    fillTrainingHead();
+    renderExercises();
+    refreshDerived();
   }
 
   function renderAll() {
+    renderBanners();
     renderTrainings();
     fillTrainingHead();
     renderExercises();
@@ -759,11 +776,10 @@
 
     // training head
     $('tr-name').addEventListener('input', function () { if (trainingId) WM().updateTraining(trainingId, 'name', this.value); });
-    $('tr-start').addEventListener('click', startTraining);
+    $('tr-start').addEventListener('click', function () { if (training()) startTraining(training()); });
     $('tr-next').addEventListener('change', function () { if (trainingId) WM().updateTraining(trainingId, 'nextTrainingId', this.value); });
     $('btn-save-plan').addEventListener('click', function () {
       WM().flush();
-      stopMetroPreview();
       exerciseId = null; // close the editor
       fillForm();
       renderExercises();
@@ -815,24 +831,6 @@
     });
     $('ed-delete').addEventListener('click', function () { if (exerciseId) confirmDeleteExercise(exerciseId); });
 
-    $('btn-voice-test').addEventListener('click', function () {
-      const w = exercise();
-      if (!w) return;
-      if (!RWT.voiceManager.isSupported()) { RWT.ui.toast(t('t.speechNo')); return; }
-      RWT.app.speak(w.name || t('def.untitled'));
-    });
-    $('btn-metro-test').addEventListener('click', function () {
-      const w = exercise();
-      if (!w) return;
-      if (metroPreview) { stopMetroPreview(); return; }
-      if (!RWT.audioManager.isSupported()) { RWT.ui.toast(t('t.audioNo')); return; }
-      RWT.audioManager.unlock();
-      RWT.audioManager.startMetronome(w.metronome.bpm);
-      metroPreview = true;
-      this.textContent = t('btn.metroStop');
-      this.setAttribute('aria-pressed', 'true');
-    });
-
     $('f-audio-file').addEventListener('change', function () {
       const f = this.files && this.files[0];
       if (f) saveAudioBlob(f, f.name);
@@ -844,25 +842,22 @@
       if (f) saveVideoBlob(f, f.name);
       this.value = '';
     });
-    RWT.voiceManager.onVoicesChanged(function () { if (exercise()) renderVoiceMissing(); });
+    $('ed-sound-settings').addEventListener('click', RWT.settingsView.open);
+    RWT.voiceManager.onVoicesChanged(renderEstimates);
 
-    $('voice-unsupported').hidden = RWT.voiceManager.isSupported();
+    // banners
+    $('resume-go').addEventListener('click', resumeTraining);
+    $('resume-drop').addEventListener('click', function () { WM().setResume(null); });
+    $('backup-export').addEventListener('click', RWT.settingsView.exportData);
+    $('backup-later').addEventListener('click', function () { WM().snoozeBackup(); });
 
     WM().onChange(function (reason) {
       if (reason === 'saved') { $('save-status').textContent = t('t.saved'); return; }
       if (reason === 'save-failed') { $('save-status').textContent = t('t.notSaved'); return; }
-      if (reason === 'updated') {
-        renderExercises();
-        renderTrainings();
-        fillTrainingHead();
-        refreshDerived();
-        return;
-      }
-      if (reason === 'training-updated' || reason === 'settings') {
-        renderTrainings();
-        fillTrainingHead();
-        renderExercises();
-        refreshDerived();
+      renderBanners();
+      if (reason === 'resume') return;
+      if (reason === 'updated' || reason === 'training-updated' || reason === 'settings') {
+        renderEstimates();
         return;
       }
       if (reason === 'replaced') {
@@ -877,16 +872,13 @@
     });
 
     RWT.navigation.onChange(function (view) {
-      if (view !== 'plan') {
-        stopMetroPreview();
-        if (recorder) recorder.rec.stop();
-      }
+      if (view === 'plan') renderBanners();
+      else if (recorder) recorder.rec.stop();
     });
     RWT.i18n.onChange(function () {
       $('save-status').textContent = '';
       buildSwatches($('tr-colors'), function (c) { if (trainingId) WM().updateTraining(trainingId, 'color', c); });
       buildSwatches($('ex-colors'), function (c) { if (exerciseId) WM().updateExercise(exerciseId, 'color', c); markSwatch($('ex-colors'), c); });
-      if (!metroPreview) $('btn-metro-test').textContent = t('btn.metroPreview');
       renderAll();
     });
 

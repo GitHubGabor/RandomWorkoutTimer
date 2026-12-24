@@ -3,21 +3,24 @@
  * Versioned data model, LocalStorage persistence, JSON export/import, validation
  * and migrations. Audio files themselves live in IndexedDB (see mediaStore.js).
  *
- * Data version 3:
- *   data = { app, version, trainings: [Training], history: [...], settings: {...} }
+ * Data version 4:
+ *   data = { app, version, trainings: [Training], history: [...], settings: {...}, resume }
+ *   resume = null or the training that was left unfinished (see normalizeResume)
  *   Training = { id, name, color, nextTrainingId, exercises: [Exercise] }
  *   Exercise = { id, name, description, color, workValue, workUnit, sets, reps,
  *                prepSec       fixed pause before the exercise (the name is spoken)
  *                setRestSec    fixed rest between two sets
  *                workExtra     random extra seconds added to every repetition's work
  *                repRest       random rest between two repetitions inside a set
- *                metronome, media (audio + video), voice }
+ *                media (audio + video) }
+ *   Voice and metronome are global: settings.sound (master switch), settings.voice,
+ *   settings.metronome.
  */
 (function (RWT) {
   'use strict';
 
   const STORAGE_KEY = 'randomWorkoutTimer.data';
-  const DATA_VERSION = 3;
+  const DATA_VERSION = 4;
   const APP_ID = 'RandomWorkoutTimer';
 
   const LIMITS = {
@@ -28,6 +31,7 @@
     prepSec: [0, 600],
     setRestSec: [0, 3600],
     bpm: [20, 300],
+    accent: [1, 60],
     rate: [0.5, 2],
     volume: [0, 1],
   };
@@ -38,6 +42,10 @@
   const THEMES = ['system', 'light', 'dark'];
   const AUDIO_SOURCES = ['none', 'file', 'url'];
   const VIDEO_SOURCES = ['none', 'file', 'url'];
+
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const BACKUP_DAYS = 30; // remind when the last export is this old
+  const SNOOZE_DAYS = 7;  // "Later" on the reminder
 
   function uid(prefix) {
     return (prefix || 'id') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -59,12 +67,10 @@
       setRestSec: 30,
       workExtra: { enabled: false, min: 3, max: 7 },
       repRest: { enabled: false, min: 3, max: 8 },
-      metronome: { enabled: false, bpm: 60 },
       media: {
         audioSource: 'none', audioUrl: '', audioFileId: '', audioFileName: '', audioDuringWorkout: true,
         videoSource: 'none', videoUrl: '', videoFileId: '', videoFileName: '',
       },
-      voice: { nameFirstSet: true, nameEverySet: false, readDescription: false },
     }, overrides || {});
   }
 
@@ -84,17 +90,21 @@
     return {
       theme: 'system',
       lang: '',               // '' = pick from the browser language on first start
-      voice: { uri: '', rate: 1 },
+      sound: true,            // master switch: off = the app makes no sound during a training
+      voice: { uri: '', rate: 1, nameFirstSet: true, nameEverySet: true, readDescription: true, announceRest: true, announceNext: true },
+      metronome: { enabled: true, bpm: 60, accent: 4 }, // every accent-th beat sounds different; 1 = all the same
       sounds: { work: 'bell', rest: 'beep', finish: 'gong', volume: 0.9 },
       countdownBeeps: true,
       vibrate: true,
       // default switches for a new exercise
-      template: { metronome: false, workExtra: false, repRest: false },
+      template: { workExtra: false, repRest: false },
+      // backup reminder: ISO times ('' = not set yet)
+      backup: { countFrom: '', snoozedUntil: '' },
     };
   }
 
   function emptyData() {
-    return { app: APP_ID, version: DATA_VERSION, trainings: [], history: [], settings: defaultSettings() };
+    return { app: APP_ID, version: DATA_VERSION, trainings: [], history: [], settings: defaultSettings(), resume: null };
   }
 
   // ---------- validation helpers (throw readable errors) ----------
@@ -156,11 +166,6 @@
         max: num(src.max, where, k + '.max', LIMITS.interval, d[k].max, true),
       };
     });
-    const m = obj(raw.metronome, where, 'metronome');
-    e.metronome = {
-      enabled: bool(m.enabled, where, 'metronome.enabled', false),
-      bpm: num(m.bpm, where, 'metronome.bpm', LIMITS.bpm, 60, false),
-    };
     const md = obj(raw.media, where, 'media');
     e.media = {
       audioSource: oneOf(md.audioSource, AUDIO_SOURCES, where, 'media.audioSource', 'none'),
@@ -172,12 +177,6 @@
       videoUrl: str(md.videoUrl, where, 'media.videoUrl', ''),
       videoFileId: str(md.videoFileId, where, 'media.videoFileId', ''),
       videoFileName: str(md.videoFileName, where, 'media.videoFileName', ''),
-    };
-    const v = obj(raw.voice, where, 'voice');
-    e.voice = {
-      nameFirstSet: bool(v.nameFirstSet, where, 'voice.nameFirstSet', true),
-      nameEverySet: bool(v.nameEverySet, where, 'voice.nameEverySet', false),
-      readDescription: bool(v.readDescription, where, 'voice.readDescription', false),
     };
     return e;
   }
@@ -217,19 +216,54 @@
     };
   }
 
+  /**
+   * The unfinished training: { trainingId, exerciseId (continue from its start),
+   * done: { exerciseId: completed repetitions }, elapsedMs }. Anything odd → null.
+   */
+  function normalizeResume(raw) {
+    if (!raw || typeof raw !== 'object' || typeof raw.trainingId !== 'string' || typeof raw.exerciseId !== 'string') return null;
+    const done = {};
+    if (raw.done && typeof raw.done === 'object') {
+      Object.keys(raw.done).forEach(function (id) {
+        if (Number.isInteger(raw.done[id]) && raw.done[id] > 0) done[id] = raw.done[id];
+      });
+    }
+    return {
+      trainingId: raw.trainingId,
+      exerciseId: raw.exerciseId,
+      done: done,
+      elapsedMs: Number.isFinite(raw.elapsedMs) && raw.elapsedMs > 0 ? raw.elapsedMs : 0,
+    };
+  }
+
   function normalizeSettings(raw) {
     const s = obj(raw, 'Settings', 'settings');
     const d = defaultSettings();
     const v = obj(s.voice, 'Settings', 'voice');
     const so = obj(s.sounds, 'Settings', 'sounds');
     const tp = obj(s.template, 'Settings', 'template');
+    const m = obj(s.metronome, 'Settings', 'metronome');
+    const b = obj(s.backup, 'Settings', 'backup');
+    const isoTime = function (x) { return typeof x === 'string' && !isNaN(Date.parse(x)) ? x : ''; };
+    const voiceFlag = function (k) { return bool(v[k], 'Settings', 'voice.' + k, d.voice[k]); };
     const soundId = function (x, fb) { return typeof x === 'string' && /^[a-z0-9-]{1,20}$/.test(x) ? x : fb; };
     return {
       theme: THEMES.indexOf(s.theme) !== -1 ? s.theme : d.theme,
       lang: LANGS.indexOf(s.lang) !== -1 ? s.lang : '',
+      sound: bool(s.sound, 'Settings', 'sound', true),
       voice: {
         uri: typeof v.uri === 'string' ? v.uri : '',
         rate: num(v.rate, 'Settings', 'voice.rate', LIMITS.rate, 1, false),
+        nameFirstSet: voiceFlag('nameFirstSet'),
+        nameEverySet: voiceFlag('nameEverySet'),
+        readDescription: voiceFlag('readDescription'),
+        announceRest: voiceFlag('announceRest'),
+        announceNext: voiceFlag('announceNext'),
+      },
+      metronome: {
+        enabled: bool(m.enabled, 'Settings', 'metronome.enabled', d.metronome.enabled),
+        bpm: num(m.bpm, 'Settings', 'metronome.bpm', LIMITS.bpm, d.metronome.bpm, false),
+        accent: num(m.accent, 'Settings', 'metronome.accent', LIMITS.accent, d.metronome.accent, true),
       },
       sounds: {
         work: soundId(so.work, d.sounds.work),
@@ -240,10 +274,10 @@
       countdownBeeps: bool(s.countdownBeeps, 'Settings', 'countdownBeeps', true),
       vibrate: bool(s.vibrate, 'Settings', 'vibrate', true),
       template: {
-        metronome: bool(tp.metronome, 'Settings', 'template.metronome', false),
         workExtra: bool(tp.workExtra, 'Settings', 'template.workExtra', false),
         repRest: bool(tp.repRest, 'Settings', 'template.repRest', false),
       },
+      backup: { countFrom: isoTime(b.countFrom), snoozedUntil: isoTime(b.snoozedUntil) },
     };
   }
 
@@ -330,6 +364,20 @@
       data.version = 3;
       return data;
     },
+    // v3 → v4: voice and metronome become global settings (they start with their
+    // defaults); the switches of the single exercises are dropped.
+    3: function (data) {
+      (Array.isArray(data.trainings) ? data.trainings : []).forEach(function (tr) {
+        if (!tr || !Array.isArray(tr.exercises)) return;
+        tr.exercises.forEach(function (e) {
+          if (!e || typeof e !== 'object') return; // validateData will report it
+          delete e.voice;
+          delete e.metronome;
+        });
+      });
+      data.version = 4;
+      return data;
+    },
   };
 
   function migrate(data) {
@@ -355,7 +403,7 @@
     const history = Array.isArray(data.history)
       ? data.history.map(function (h, i) { return normalizeHistoryItem(h, 'History item #' + (i + 1)); })
       : [];
-    return { app: APP_ID, version: DATA_VERSION, trainings: trainings, history: history, settings: normalizeSettings(data.settings) };
+    return { app: APP_ID, version: DATA_VERSION, trainings: trainings, history: history, settings: normalizeSettings(data.settings), resume: normalizeResume(data.resume) };
   }
 
   /** First install: the bundled default plan (js/defaultPlan.js), or an empty app. */
@@ -369,6 +417,14 @@
     } catch (e) {
       return emptyData();
     }
+  }
+
+  /** True when the last export (or the start of counting) is 30 days old and "Later" has run out. */
+  function backupDue(backup, nowMs) {
+    const from = Date.parse(backup.countFrom);
+    if (isNaN(from) || nowMs - from < BACKUP_DAYS * DAY_MS) return false;
+    const until = Date.parse(backup.snoozedUntil);
+    return isNaN(until) || nowMs >= until;
   }
 
   // ---------- LocalStorage ----------
@@ -433,6 +489,10 @@
     STORAGE_KEY: STORAGE_KEY,
     DATA_VERSION: DATA_VERSION,
     LIMITS: LIMITS,
+    DAY_MS: DAY_MS,
+    BACKUP_DAYS: BACKUP_DAYS,
+    SNOOZE_DAYS: SNOOZE_DAYS,
+    backupDue: backupDue,
     WORK_UNITS: WORK_UNITS,
     RANGE_KEYS: RANGE_KEYS,
     COLORS: COLORS,

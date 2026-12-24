@@ -12,7 +12,10 @@
   const listeners = [];
   const t = function (k, p) { return RWT.i18n.t(k, p); };
 
-  function init(loaded) { data = loaded; }
+  function init(loaded) {
+    data = loaded;
+    startBackupCount();
+  }
 
   function notify(reason, id) {
     listeners.forEach(function (fn) { fn(reason, id); });
@@ -140,7 +143,6 @@
       color: RWT.storage.COLORS[(n + 4) % RWT.storage.COLORS.length],
     });
     const tpl = data.settings.template || {};
-    ex.metronome.enabled = !!tpl.metronome;
     ex.workExtra.enabled = !!tpl.workExtra;
     ex.repRest.enabled = !!tpl.repRest;
     tr.exercises.push(ex);
@@ -260,6 +262,30 @@
     notify('settings', path);
   }
 
+  // ---------- unfinished training ----------
+  /** The unfinished training (see storage.normalizeResume), or null. */
+  function setResume(resume) {
+    if (!resume && !data.resume) return;
+    data.resume = resume;
+    flush();
+    notify('resume');
+  }
+
+  // ---------- backup reminder ----------
+  /** The 30 days start with the first run of the app, and again after every export. */
+  function startBackupCount(again) {
+    const b = data.settings.backup;
+    if (b.countFrom && !again) return;
+    b.countFrom = new Date().toISOString();
+    b.snoozedUntil = '';
+    flush();
+    notify('settings', 'backup');
+  }
+
+  function snoozeBackup() {
+    setSetting('backup.snoozedUntil', new Date(Date.now() + RWT.storage.SNOOZE_DAYS * RWT.storage.DAY_MS).toISOString());
+  }
+
   /** Ids of every audio / video file still used by an exercise (for clean-up). */
   function usedFileIds() {
     const ids = [];
@@ -278,6 +304,8 @@
     const lang = data.settings.lang;
     data.settings = newData.settings;
     if (!data.settings.lang) data.settings.lang = lang;
+    data.resume = null;
+    startBackupCount(true); // the imported file is a fresh backup
     flush();
     notify('replaced');
   }
@@ -291,6 +319,8 @@
     data.history = fresh.history;
     data.settings = fresh.settings;
     data.settings.lang = lang;
+    data.resume = null;
+    startBackupCount();
     notify('replaced');
   }
 
@@ -320,6 +350,9 @@
     validate: validate,
     settings: settings,
     setSetting: setSetting,
+    setResume: setResume,
+    startBackupCount: startBackupCount,
+    snoozeBackup: snoozeBackup,
     usedFileIds: usedFileIds,
     replaceAll: replaceAll,
     clearAll: clearAll,
